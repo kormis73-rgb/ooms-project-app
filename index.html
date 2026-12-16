@@ -23,7 +23,7 @@
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
 
   <!-- Daum Postcode API CDN (인앱 모달 임베드 엔진) -->
-  <script src="//t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
+  <script src="//t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
 
   <!-- Kakao JavaScript SDK CDN -->
 
@@ -5074,13 +5074,13 @@
 
           {activeTab === 'SIGNUP' && (
 
-            <div className="pt-6">
+            <div className="pt-4">
 
               
 
               {/* 단계 표시 인디케이터 */}
 
-              <div className="bg-slate-950/80 p-2.5 sm:p-3 rounded-2xl border border-slate-800 mb-6 flex items-center justify-around text-xs max-w-xl mx-auto">
+              <div className="bg-slate-950/80 p-2 sm:p-2.5 rounded-2xl border border-slate-800 mb-4 flex items-center justify-around gap-1 text-xs max-w-xl mx-auto">
 
                 <button
 
@@ -5088,13 +5088,13 @@
 
                   onClick={() => goToStep(1)}
 
-                  className={`font-bold flex items-center gap-1 cursor-pointer transition-colors ${step === 'SIGNUP' ? 'text-emerald-400' : 'text-slate-500 hover:text-slate-300'}`}
+                  className={`font-bold flex items-center gap-1.5 min-w-0 cursor-pointer transition-colors ${step === 'SIGNUP' ? 'text-emerald-400' : 'text-slate-500 hover:text-slate-300'}`}
 
                 >
 
-                  <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${step === 'SIGNUP' ? 'bg-farm-600 text-white shadow-sm' : 'bg-slate-800 text-slate-400'}`}>1</span>
+                  <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${step === 'SIGNUP' ? 'bg-farm-600 text-white shadow-sm' : 'bg-slate-800 text-slate-400'}`}>1</span>
 
-                  <span className="text-[10px] sm:text-[11px] leading-tight text-center">가입<br />방식</span>
+                  <span className="text-xs sm:text-[13px] leading-tight text-center">가입<br />방식</span>
 
                 </button>
 
@@ -5106,33 +5106,33 @@
 
                   onClick={() => goToStep(2)}
 
-                  className={`font-bold flex items-center gap-1 cursor-pointer transition-colors ${step === 'FARM_PROFILE' ? 'text-emerald-400' : 'text-slate-500 hover:text-slate-300'}`}
+                  className={`font-bold flex items-center gap-1.5 min-w-0 cursor-pointer transition-colors ${step === 'FARM_PROFILE' ? 'text-emerald-400' : 'text-slate-500 hover:text-slate-300'}`}
 
                 >
 
-                  <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${step === 'FARM_PROFILE' ? 'bg-farm-600 text-white shadow-sm' : 'bg-slate-800 text-slate-400'}`}>2</span>
+                  <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${step === 'FARM_PROFILE' ? 'bg-farm-600 text-white shadow-sm' : 'bg-slate-800 text-slate-400'}`}>2</span>
 
-                  <span className="text-[10px] sm:text-[11px] leading-tight text-center">농업경영체<br />인적 사항</span>
+                  <span className="text-xs sm:text-[13px] leading-tight text-center">농업경영체<br />인적 사항</span>
 
                 </button>
 
                 <span className="text-slate-700 text-xs shrink-0">➔</span>
 
-                <span className={`font-bold flex items-center gap-1 transition-colors ${step === 'PRODUCT_REGISTER' ? 'text-emerald-400' : 'text-slate-500'}`}>
+                <span className={`font-bold flex items-center gap-1.5 min-w-0 transition-colors ${step === 'PRODUCT_REGISTER' ? 'text-emerald-400' : 'text-slate-500'}`}>
 
-                  <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${step === 'PRODUCT_REGISTER' ? 'bg-farm-600 text-white shadow-sm' : 'bg-slate-800 text-slate-400'}`}>3</span>
+                  <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${step === 'PRODUCT_REGISTER' ? 'bg-farm-600 text-white shadow-sm' : 'bg-slate-800 text-slate-400'}`}>3</span>
 
-                  <span className="text-[10px] sm:text-[11px] leading-tight text-center">상품<br />등록</span>
+                  <span className="text-xs sm:text-[13px] leading-tight text-center">상품<br />등록</span>
 
                 </span>
 
                 <span className="text-slate-700 text-xs shrink-0">➔</span>
 
-                <span className={`font-bold flex items-center gap-1 transition-colors ${step === 'SUCCESS' ? 'text-emerald-400' : 'text-slate-500'}`}>
+                <span className={`font-bold flex items-center gap-1.5 min-w-0 transition-colors ${step === 'SUCCESS' ? 'text-emerald-400' : 'text-slate-500'}`}>
 
-                  <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${step === 'SUCCESS' ? 'bg-farm-600 text-white shadow-sm' : 'bg-slate-800 text-slate-400'}`}>4</span>
+                  <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${step === 'SUCCESS' ? 'bg-farm-600 text-white shadow-sm' : 'bg-slate-800 text-slate-400'}`}>4</span>
 
-                  <span className="text-[10px] sm:text-[11px] leading-tight text-center">가입<br />완료</span>
+                  <span className="text-xs sm:text-[13px] leading-tight text-center">가입<br />완료</span>
 
                 </span>
 
@@ -5144,24 +5144,24 @@
 
               {step === 'SIGNUP' && (
 
-                <div id="step1" className="max-w-md mx-auto text-center space-y-4 py-4">
+                <div id="step1" className="max-w-md mx-auto text-center space-y-3 py-3">
 
-                  <div className="flex items-center justify-center gap-2 mb-2">
+                  <div className="flex items-center justify-center gap-2 mb-1">
 
                     <span className="text-xl">🌱</span>
 
-                    <h3 className="text-base font-bold text-white tracking-tight">가입 방식을 선택해 주세요</h3>
+                    <h3 className="text-lg font-bold text-white tracking-tight">가입 방식을 선택해 주세요</h3>
 
                   </div>
 
-                  <p className="text-xs text-slate-400 leading-relaxed break-keep">
-                    휴대폰/비밀번호로 등록하는 <b className="text-slate-300">일반 가입</b>과<br />
+                  <p className="text-sm text-slate-300 leading-relaxed break-keep">
+                    휴대폰/비밀번호로 등록하는 <b className="text-white">일반 가입</b>과<br />
                     빠르고 간편한 <b className="text-emerald-400">카카오 간편가입</b> 중 선택하세요.
                   </p>
 
 
 
-                  <div className="space-y-3 pt-2">
+                  <div className="space-y-2.5 pt-1">
 
                     <button
 
@@ -5171,7 +5171,7 @@
 
                       onClick={handleSelectStandardSignup}
 
-                      className="w-full bg-farm-600 hover:bg-farm-700 text-white font-black py-3.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-md shadow-farm-600/20 transition-all cursor-pointer"
+                      className="w-full bg-farm-600 hover:bg-farm-700 text-white font-black py-3 rounded-xl text-sm flex items-center justify-center gap-2 shadow-md shadow-farm-600/20 transition-all cursor-pointer"
 
                     >
 
@@ -5197,7 +5197,7 @@
 
                       }}
 
-                      className="w-full bg-[#FEE500] hover:bg-[#FADA0A] text-[#191919] font-black py-3.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                      className="w-full bg-[#FEE500] hover:bg-[#FADA0A] text-[#191919] font-black py-3 rounded-xl text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
 
                     >
 
@@ -5216,43 +5216,43 @@
               {/* STEP 2: 농업경영체 인적 사항 (currentSignupMode에 따른 동적 폼 제어) */}
 
               {step === 'FARM_PROFILE' && (
-                <div id="step2" className="max-w-xl mx-auto bg-slate-950/80 p-5 sm:p-7 rounded-3xl border border-slate-800 space-y-5">
+                <div id="step2" className="max-w-xl mx-auto bg-slate-950/80 p-4 sm:p-5 rounded-3xl border border-slate-800 space-y-3">
                   {/* 단 하나의 깔끔한 한 줄 안내 배너 */}
                   {currentSignupMode === 'KAKAO' ? (
-                    <div className="bg-emerald-950/40 border border-emerald-500/30 rounded-2xl p-3.5 sm:p-4 text-center">
-                      <p className="text-xs sm:text-sm font-bold text-emerald-300">
+                    <div className="bg-emerald-950/40 border border-emerald-500/30 rounded-2xl px-3.5 py-2.5 text-center">
+                      <p className="text-sm font-bold text-emerald-300 leading-snug">
                         ✓ {profileForm.repName || '조국래'} 대표님의 카카오 인증이 완료되었습니다. 농장명과 주소만 입력해 주세요.
                       </p>
                     </div>
                   ) : (
-                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex items-center justify-between">
-                      <span className="text-xs text-slate-300 font-bold flex items-center gap-2">
+                    <div className="bg-slate-900 border border-slate-800 rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm text-slate-200 font-bold flex items-center gap-2">
                         <span>📝</span> 휴대폰 / 아이디 가입
                       </span>
                       <button
                         type="button"
                         onClick={handleSelectKakaoSignup}
-                        className="text-[11px] text-[#FEE500] hover:underline font-bold cursor-pointer"
+                        className="text-xs sm:text-[13px] text-[#FEE500] hover:underline font-bold cursor-pointer whitespace-nowrap"
                       >
                         💬 카카오 간편가입으로 변경
                       </button>
                     </div>
                   )}
 
-                  <form onSubmit={handleSaveFarmProfile} autoComplete="off" data-form-type="other" className="space-y-4 sm:space-y-5">
+                  <form onSubmit={handleSaveFarmProfile} autoComplete="off" data-form-type="other" className="space-y-2.5 sm:space-y-3">
                     {/* 일반 모드일 때만 표시되는 로그인 ID/PW 설정창 */}
                     {currentSignupMode === 'STANDARD' && (
-                      <div className="bg-slate-900/90 border border-farm-500/30 rounded-2xl p-4 space-y-3">
-                        <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-                          <span className="text-xs font-black text-emerald-400 flex items-center gap-1.5">
+                      <div className="bg-slate-900/90 border border-farm-500/30 rounded-2xl p-3 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-1 pb-1.5 border-b border-slate-800">
+                          <span className="text-sm font-black text-emerald-400 flex items-center gap-1.5">
                             <span>🔐</span> 계정 정보 설정
                           </span>
-                          <span className="text-[10px] text-slate-400">휴대폰 번호가 로그인 아이디로 사용됩니다</span>
+                          <span className="text-xs text-slate-400">휴대폰 번호가 로그인 아이디로 사용됩니다</span>
                         </div>
 
                         <div>
-                          <div className="flex items-center justify-between mb-1">
-                            <label className="block text-xs font-bold text-slate-300">
+                          <div className="flex items-center justify-between mb-0.5">
+                            <label className="block text-[13.5px] sm:text-sm font-bold text-slate-200">
                               휴대폰 번호 <span className="text-rose-400">*</span>
                             </label>
                           </div>
@@ -5282,13 +5282,13 @@
                               }));
                             }}
                             placeholder="010-0000-0000"
-                            className="w-full p-2.5 text-xs bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:ring-2 focus:ring-farm-500 focus:outline-none font-mono"
+                            className="w-full py-2 px-3 text-sm bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:ring-2 focus:ring-farm-500 focus:outline-none font-mono"
                           />
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div>
-                            <label className="block text-xs font-bold text-slate-300 mb-1">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div className="min-w-0">
+                            <label className="block text-[13.5px] sm:text-sm font-bold text-slate-200 mb-0.5">
                               비밀번호 <span className="text-rose-400">*</span>
                             </label>
                             <input
@@ -5297,11 +5297,11 @@
                               value={profileForm.password || ''}
                               onChange={(e) => setProfileForm({ ...profileForm, password: e.target.value })}
                               placeholder="비밀번호 입력"
-                              className="w-full p-2.5 text-xs bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:ring-2 focus:ring-farm-500 focus:outline-none"
+                              className="w-full py-2 px-3 text-sm bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:ring-2 focus:ring-farm-500 focus:outline-none"
                             />
                           </div>
-                          <div>
-                            <label className="block text-xs font-bold text-slate-300 mb-1">
+                          <div className="min-w-0">
+                            <label className="block text-[13.5px] sm:text-sm font-bold text-slate-200 mb-0.5">
                               비밀번호 확인 <span className="text-rose-400">*</span>
                             </label>
                             <input
@@ -5310,7 +5310,7 @@
                               value={profileForm.passwordConfirm || ''}
                               onChange={(e) => setProfileForm({ ...profileForm, passwordConfirm: e.target.value })}
                               placeholder="비밀번호 재입력"
-                              className={`w-full p-2.5 text-xs bg-slate-950 border rounded-xl text-white placeholder-slate-500 focus:ring-2 focus:outline-none ${
+                              className={`w-full py-2 px-3 text-sm bg-slate-950 border rounded-xl text-white placeholder-slate-500 focus:ring-2 focus:outline-none ${
                                 profileForm.password && profileForm.passwordConfirm
                                   ? profileForm.password === profileForm.passwordConfirm
                                     ? 'border-emerald-500 focus:ring-emerald-500'
@@ -5322,7 +5322,7 @@
                         </div>
 
                         {profileForm.password && profileForm.passwordConfirm && (
-                          <div className="text-[11px] pt-0.5">
+                          <div className="text-xs pt-0.5">
                             {profileForm.password === profileForm.passwordConfirm ? (
                               <span className="text-emerald-400 font-bold flex items-center gap-1">
                                 ✓ 비밀번호가 일치합니다.
@@ -5339,7 +5339,7 @@
 
                     {/* [핵심 강조 1] 농장명 입력 필드 */}
                     <div>
-                      <label className="block text-xs font-semibold text-gray-300 mb-1.5 flex items-center gap-1.5">
+                      <label className="block text-[13.5px] sm:text-sm font-semibold text-gray-200 mb-1 flex items-center gap-1.5">
                         <span>🏡</span> 농장명 <span className="text-emerald-400 font-bold">*</span>
                       </label>
                       <input
@@ -5348,14 +5348,14 @@
                         value={profileForm.farmName}
                         onChange={(e) => setProfileForm({ ...profileForm, farmName: e.target.value })}
                         placeholder="예: (시/군) 농장명"
-                        className="w-full py-2.5 px-3 text-xs bg-slate-900 border border-slate-700 hover:border-emerald-500/70 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/20 rounded-xl text-white placeholder-slate-500 font-medium transition-all shadow-inner"
+                        className="w-full py-2 px-3 text-sm bg-slate-900 border border-slate-700 hover:border-emerald-500/70 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/20 rounded-xl text-white placeholder-slate-500 font-medium transition-all shadow-inner"
                       />
                     </div>
 
                     {/* 대표자 성명 & 연락처 (카카오 연동 시 readonly 회색 배경 표시) */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-300 mb-1.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
+                      <div className="min-w-0">
+                        <label className="block text-[13.5px] sm:text-sm font-semibold text-gray-200 mb-1">
                           대표자 성명 {currentSignupMode === 'STANDARD' && <span className="text-rose-400">*</span>}
                         </label>
                         <input
@@ -5366,15 +5366,15 @@
                           value={profileForm.repName || (currentSignupMode === 'KAKAO' ? '조국래' : '')}
                           onChange={(e) => setProfileForm({ ...profileForm, repName: e.target.value })}
                           placeholder="대표자 성명"
-                          className={`w-full py-2.5 px-3 text-xs rounded-xl transition-all ${
+                          className={`w-full py-2 px-3 text-sm rounded-xl transition-all ${
                             currentSignupMode === 'KAKAO'
-                              ? 'bg-slate-900/60 border border-slate-800 text-slate-400 font-medium cursor-not-allowed select-none'
+                              ? 'bg-slate-900/60 border border-slate-800 text-slate-300 font-medium cursor-not-allowed select-none'
                               : 'bg-slate-900 border border-slate-700 text-white placeholder-slate-500 focus:ring-2 focus:ring-farm-500 focus:outline-none'
                           }`}
                         />
                       </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-300 mb-1.5">
+                      <div className="min-w-0">
+                        <label className="block text-[13.5px] sm:text-sm font-semibold text-gray-200 mb-1">
                           연락처(휴대전화) {currentSignupMode === 'STANDARD' && <span className="text-rose-400">*</span>}
                         </label>
                         <input
@@ -5401,9 +5401,9 @@
                             }));
                           }}
                           placeholder="010-0000-0000"
-                          className={`w-full py-2.5 px-3 text-xs rounded-xl font-mono transition-all ${
+                          className={`w-full py-2 px-3 text-sm rounded-xl font-mono transition-all ${
                             currentSignupMode === 'KAKAO'
-                              ? 'bg-slate-900/60 border border-slate-800 text-slate-400 font-medium cursor-not-allowed select-none'
+                              ? 'bg-slate-900/60 border border-slate-800 text-slate-300 font-medium cursor-not-allowed select-none'
                               : 'bg-slate-900 border border-slate-700 text-white placeholder-slate-500 focus:ring-2 focus:ring-farm-500 focus:outline-none'
                           }`}
                         />
@@ -5411,13 +5411,13 @@
                     </div>
 
                     {/* [핵심 강조 2] 농장 주소 입력 영역 (flex gap-2 배치 및 readonly 고정) */}
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between mb-1.5">
-                        <span className="text-xs font-semibold text-gray-300 flex items-center gap-1.5">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-[13.5px] sm:text-sm font-semibold text-gray-200 flex items-center gap-1.5">
                           <span>📍</span> 주소 입력 <span className="text-emerald-400 font-bold">*</span>
                         </span>
                         {profileForm.address ? (
-                          <span className="text-[10px] text-emerald-400 font-medium">
+                          <span className="text-xs text-emerald-400 font-semibold">
                             ✓ 선택완료
                           </span>
                         ) : null}
@@ -5435,12 +5435,12 @@
                           value={profileForm.address || ''}
                           onClick={openAddressSearch}
                           placeholder="주소 검색으로 선택해주세요."
-                          className="flex-1 min-w-0 py-2 px-3 rounded-xl border border-gray-700 bg-gray-900/80 text-white text-xs focus:outline-none focus:border-emerald-500 truncate cursor-pointer shadow-inner font-medium"
+                          className="flex-1 min-w-0 py-2 px-3 rounded-xl border border-gray-700 bg-gray-900/80 text-white text-sm focus:outline-none focus:border-emerald-500 truncate cursor-pointer shadow-inner font-medium"
                         />
                         <button
                           type="button"
                           onClick={openAddressSearch}
-                          className="shrink-0 px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold whitespace-nowrap transition-colors shadow-sm flex items-center justify-center gap-1 cursor-pointer"
+                          className="shrink-0 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[13px] font-bold whitespace-nowrap transition-colors shadow-sm flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <span>🔍</span> 주소 검색
                         </button>
@@ -5462,22 +5462,22 @@
                         value={profileForm.addressDetail || ''}
                         onChange={(e) => setProfileForm({ ...profileForm, addressDetail: e.target.value })}
                         placeholder="상세주소 (예: 동/호수, 선별장 등 선택사항)"
-                        className="w-full py-2.5 px-3 text-xs bg-gray-900/80 border border-gray-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                        className="w-full py-2 px-3 text-sm bg-gray-900/80 border border-gray-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                       />
                     </div>
 
                     {/* 하단 액션 버튼 */}
-                    <div className="flex gap-2 pt-3">
+                    <div className="flex gap-2 pt-2">
                       <button
                         type="button"
                         onClick={() => goToStep(1)}
-                        className="px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-400 bg-slate-900 hover:bg-slate-800 transition-all cursor-pointer h-[38px] sm:h-[40px] flex items-center justify-center"
+                        className="px-3.5 py-2 rounded-xl text-sm font-bold text-slate-300 bg-slate-900 hover:bg-slate-800 transition-all cursor-pointer h-[38px] flex items-center justify-center shrink-0 whitespace-nowrap"
                       >
                         ← 이전
                       </button>
                       <button
                         type="submit"
-                        className="flex-1 bg-gradient-to-r from-emerald-600 via-farm-600 to-teal-600 hover:from-emerald-500 hover:via-farm-500 hover:to-teal-500 active:scale-98 text-white text-xs font-semibold py-2.5 px-3 rounded-xl transition-all shadow-md shadow-emerald-900/20 flex items-center justify-center gap-1.5 cursor-pointer h-[38px] sm:h-[40px]"
+                        className="flex-1 min-w-0 bg-gradient-to-r from-emerald-600 via-farm-600 to-teal-600 hover:from-emerald-500 hover:via-farm-500 hover:to-teal-500 active:scale-98 text-white text-sm font-bold py-2 px-3 rounded-xl transition-all shadow-md shadow-emerald-900/20 flex items-center justify-center gap-1.5 cursor-pointer h-[38px] whitespace-nowrap"
                       >
                         <span>인적사항 저장 및 상품 등록(3단계)</span>
                       </button>

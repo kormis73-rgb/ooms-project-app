@@ -16,7 +16,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/supabase-client.js"></script>
   <!-- Daum Postcode API CDN -->
-  <script src="https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
+  <script src="https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
   <!-- Tesseract.js (한글+영문 OCR) & PDF.js (PDF 텍스트 추출) -->
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -628,98 +628,62 @@
       const [orderMode, setOrderMode] = useState('NORMAL');
       const [seniorMode, setSeniorMode] = useState(false);
 
-      // [신규] [📝 일반주문] 폼 상태 및 이전 주문 정보(lastOrderCustomerInfo) 자동 프리필
-      const [autoFillNotice, setAutoFillNotice] = useState(() => {
-        try {
-          const raw = localStorage.getItem('lastOrderCustomerInfo');
-          if (raw) {
-            const p = JSON.parse(raw);
-            return !!(p && (p.name || p.senderName || p.phone || p.senderPhone));
-          }
-          const lastOrd = localStorage.getItem('ooms_last_order');
-          if (lastOrd) {
-            const p = JSON.parse(lastOrd);
-            return !!(p && (p.customerName || p.customerPhone));
-          }
-        } catch (e) {}
-        return false;
-      });
+      // [📝 일반주문] 폼 기본 초기값 (새 주문 진입·새로고침·주문 확정 후 항상 빈 입력 상태 유지, 자동 프리필 금지)
+      const INITIAL_NORMAL_SENDER = { name: '', phone: '' };
+      const INITIAL_NORMAL_RECEIVER = {
+        name: '',
+        phone: '',
+        zip: '',
+        roadAddress: '',
+        detailAddress: '',
+        deliveryMemo: '문 앞 보관',
+        customMemo: ''
+      };
 
+      const [autoFillNotice, setAutoFillNotice] = useState(false);
       const [sameAsSender, setSameAsSender] = useState(false);
-      const [normalSender, setNormalSender] = useState(() => {
-        try {
-          const raw = localStorage.getItem('lastOrderCustomerInfo');
-          if (raw) {
-            const p = JSON.parse(raw);
-            if (p && (p.name || p.senderName || p.phone || p.senderPhone)) {
-              return {
-                name: p.name || p.senderName || '',
-                phone: p.phone || p.senderPhone || ''
-              };
-            }
-          }
-          const lastOrd = localStorage.getItem('ooms_last_order');
-          if (lastOrd) {
-            const p = JSON.parse(lastOrd);
-            if (p && (p.customerName || p.customerPhone)) {
-              return {
-                name: p.customerName || p.senderName || '',
-                phone: p.customerPhone || p.senderPhone || ''
-              };
-            }
-          }
-        } catch (e) {}
-        return { name: '', phone: '' };
-      });
-
-      const [normalReceiver, setNormalReceiver] = useState(() => {
-        try {
-          const raw = localStorage.getItem('lastOrderCustomerInfo');
-          if (raw) {
-            const p = JSON.parse(raw);
-            if (p) {
-              return {
-                name: p.receiverName || p.name || p.senderName || '',
-                phone: p.receiverPhone || p.phone || p.senderPhone || '',
-                zip: p.zip || '',
-                roadAddress: p.roadAddress || p.address || '',
-                detailAddress: p.detailAddress || '',
-                deliveryMemo: p.deliveryMemo || '문 앞 보관',
-                customMemo: p.customMemo || ''
-              };
-            }
-          }
-          const lastOrd = localStorage.getItem('ooms_last_order');
-          if (lastOrd) {
-            const p = JSON.parse(lastOrd);
-            const savedOrders = (ordersList && ordersList.length > 0) ? ordersList : [];
-            const matched = savedOrders.find(o => (o.orderId === p.orderId || o.id === p.orderId));
-            if (matched) {
-              return {
-                name: matched.receiverName || matched.receiver?.name || p.customerName || '',
-                phone: matched.receiverPhone || matched.receiver?.tel || p.customerPhone || '',
-                zip: matched.postcode || matched.zip || '',
-                roadAddress: matched.address?.road || (typeof matched.address === 'string' ? matched.address : '') || '',
-                detailAddress: matched.detailAddress || matched.address?.detail || '',
-                deliveryMemo: matched.memo || '문 앞 보관',
-                customMemo: ''
-              };
-            }
-          }
-        } catch (e) {}
-        return {
-          name: '',
-          phone: '',
-          zip: '',
-          roadAddress: '',
-          detailAddress: '',
-          deliveryMemo: '문 앞 보관',
-          customMemo: ''
-        };
-      });
+      const [normalSender, setNormalSender] = useState(() => ({ ...INITIAL_NORMAL_SENDER }));
+      const [normalReceiver, setNormalReceiver] = useState(() => ({ ...INITIAL_NORMAL_RECEIVER }));
       const [normalSelectedProduct, setNormalSelectedProduct] = useState(null);
       const [normalQuantity, setNormalQuantity] = useState(1);
       const [isProductDropdownOpen, setIsProductDropdownOpen] = useState(false);
+
+      // URL 진입 시 전달된 공유 링크 ref 코드 보존 (화면 내 동작 중 유실 방지)
+      const [capturedUrlRef] = useState(() => {
+        try {
+          const p = new URLSearchParams(window.location.search);
+          const raw = (p.get('ref') || p.get('ref_code') || p.get('refId') || '').trim();
+          return (raw && raw.toUpperCase() !== 'DIRECT') ? raw : '';
+        } catch (e) {
+          return '';
+        }
+      });
+
+      const resolveActiveUrlRef = (farmCodeFallback = '') => {
+        try {
+          const p = new URLSearchParams(window.location.search);
+          const raw = (p.get('ref') || p.get('ref_code') || p.get('refId') || '').trim();
+          if (raw && raw.toUpperCase() !== 'DIRECT') return raw;
+        } catch (e) {}
+        if (capturedUrlRef) return capturedUrlRef;
+        const fc = String(farmCodeFallback || '').trim();
+        return fc ? `DIRECT-${fc}` : 'DIRECT';
+      };
+
+      // 일반 주문 폼 전체 초기화 헬퍼 (주문 확정 직후 및 새 주문 전환 시 호출)
+      const resetNormalOrderForm = (productsOverride) => {
+        const prodList = Array.isArray(productsOverride) ? productsOverride : (farmProfile?.products || []);
+        setNormalSender({ ...INITIAL_NORMAL_SENDER });
+        setSameAsSender(false);
+        setNormalReceiver({ ...INITIAL_NORMAL_RECEIVER });
+        setNormalQuantity(1);
+        setNormalSelectedProduct(prodList.length > 0 ? prodList[0] : null);
+        setIsProductDropdownOpen(false);
+        setAutoFillNotice(false);
+        setAddressSearchQuery('');
+        setAddressSearchResults([]);
+        setAddressSearchPerformed(false);
+      };
 
       // [정식/사전예약 연동] 작기 정식 데이터 상태 (localStorage 'ooms_plantings' 영구 연동)
       const [plantings, setPlantings] = useState(() => {
@@ -843,11 +807,143 @@
 
       // 3. 주문/배송 조회 및 고객 문의(CS) 상태
       const [searchQuery, setSearchQuery] = useState('');
+      const [trackingSubTab, setTrackingSubTab] = useState('PENDING'); // 'PENDING' (배송/조회: 미발송) | 'SHIPPED' (배송중/완료)
       const [trackedOrder, setTrackedOrder] = useState(null);
       const [hasSearched, setHasSearched] = useState(false);
 
       // DB 기반 전체 주문 목록 상태 및 실시간 동기화 (Supabase OOMS_DB 연동)
       const [ordersList, setOrdersList] = useState([]);
+
+      // [단일 상태 판정 규칙(SSOT): 유효 송장번호(공백/- 제외 8자리 이상) 및 배송상태 판별]
+      const getValidTrackingNumber = (o) => {
+        if (!o) return '';
+        const candidates = [
+          o.tracking_number,
+          o.tracking,
+          o.invoiceNum,
+          o.invoiceNumber,
+          o.tracking_no,
+          o.trackingNo,
+          o.invoice
+        ];
+        for (const raw of candidates) {
+          if (raw === null || raw === undefined) continue;
+          const trimmed = String(raw).trim();
+          const stripped = trimmed.replace(/[\s-]/g, '');
+          if (stripped.length >= 8) return trimmed;
+        }
+        return '';
+      };
+
+      const getNormalizedShippingStatus = (o) => {
+        if (!o) return '';
+        return String(
+          o.shipping_status ||
+          o.shippingStatus ||
+          o.deliveryStatus ||
+          o.delivery_status ||
+          (o.status && typeof o.status === 'object' ? o.status.shipping : '') ||
+          (typeof o.status === 'string' ? o.status : '') ||
+          ''
+        ).trim().toLowerCase();
+      };
+
+      const isShippedOrDelivered = (o) => {
+        if (!o) return false;
+        const s = getNormalizedShippingStatus(o);
+        return (
+          Boolean(getValidTrackingNumber(o)) ||
+          s === 'shipped' ||
+          s === '배송중' ||
+          s === '배송출발' ||
+          s === 'delivered' ||
+          s === '배송완료'
+        );
+      };
+
+      const isOrderReceived = (o) => {
+        if (!o) return false;
+        return !isShippedOrDelivered(o);
+      };
+
+      const isDeliveryCompleted = (o) => {
+        if (!o) return false;
+        const s = getNormalizedShippingStatus(o);
+        return s === 'delivered' || s === '배송완료' || Boolean(o.completedAt || o.completed_at);
+      };
+
+      const isShippingInProgress = (o) => {
+        if (!o) return false;
+        return isShippedOrDelivered(o) && !isDeliveryCompleted(o);
+      };
+
+      const applyDeliveryAutoCompletion = (order) => {
+        if (!order) return order;
+        let enriched = order;
+        try {
+          const shipments = JSON.parse(localStorage.getItem('ooms_shipments') || '{}');
+          const oId = order.id || order.orderId;
+          const rec = oId ? shipments[oId] : null;
+          if (rec) {
+            enriched = {
+              ...order,
+              shippedAt: order.shippedAt || order.shipped_at || rec.shippedAt || rec.issuedAt || null,
+              shipped_at: order.shipped_at || order.shippedAt || rec.shippedAt || rec.issuedAt || null,
+              completedAt: order.completedAt || order.completed_at || rec.completedAt || rec.deliveredAt || null,
+              completed_at: order.completed_at || order.completedAt || rec.completedAt || rec.deliveredAt || null
+            };
+          }
+        } catch (e) {}
+
+        const normStatus = getNormalizedShippingStatus(enriched);
+        const isAlreadyDelivered = normStatus === 'delivered' || normStatus === '배송완료' || Boolean(enriched.completedAt || enriched.completed_at);
+        const trackingNo = getValidTrackingNumber(enriched);
+        const hasTracking = Boolean(trackingNo);
+        const now = Date.now();
+        let shouldAutoDeliver = false;
+        let referenceTime = null;
+
+        const shippedTimeStr = enriched.shippedAt || enriched.shipped_at;
+        if (shippedTimeStr && hasTracking) {
+          const shippedTime = new Date(shippedTimeStr).getTime();
+          if (!isNaN(shippedTime) && (now - shippedTime) / (1000 * 60 * 60) >= 48) {
+            shouldAutoDeliver = true;
+            referenceTime = shippedTime;
+          }
+        }
+        if (!shippedTimeStr && !shouldAutoDeliver && hasTracking) {
+          const createdTimeStr = enriched.createdAt || enriched.created_at || enriched.orderDate || enriched.date;
+          if (createdTimeStr) {
+            const createdTime = new Date(createdTimeStr).getTime();
+            if (!isNaN(createdTime) && (now - createdTime) / (1000 * 60 * 60) >= 48) {
+              shouldAutoDeliver = true;
+              referenceTime = createdTime;
+            }
+          }
+        }
+
+        if (isAlreadyDelivered || shouldAutoDeliver) {
+          const completedAtVal = enriched.completedAt || enriched.completed_at || (
+            referenceTime
+              ? new Date(Math.min(referenceTime + 48 * 3600 * 1000, now)).toISOString().replace('T', ' ').slice(0, 19)
+              : new Date().toISOString().replace('T', ' ').slice(0, 19)
+          );
+          return {
+            ...enriched,
+            shipping_status: 'delivered',
+            shippingStatus: '배송완료',
+            deliveryStatus: '배송완료',
+            completedAt: completedAtVal,
+            completed_at: completedAtVal,
+            status: {
+              ...(typeof enriched.status === 'object' ? enriched.status : {}),
+              shipping: 'DELIVERED',
+              payment: 'PAID'
+            }
+          };
+        }
+        return enriched;
+      };
 
       // [순정 Supabase 연동] products 테이블 및 stock_quantity 실시간 로드
       const loadFarmAndProductsFromDb = async () => {
@@ -957,7 +1053,7 @@
           if (list.length === 0 && window.OOMS_DB) {
             list = await window.OOMS_DB.getOrders();
           }
-          setOrdersList(list);
+          setOrdersList(list.map(applyDeliveryAutoCompletion));
         } catch (e) {
           console.error('[order.html] loadOrdersFromDb error:', e);
         }
@@ -1095,6 +1191,9 @@
         const targetTab = params.get('tab');
         if (targetTab === 'cs' || targetTab === 'inquiry') {
           setOrderMode('INQUIRY');
+        } else if (targetTab === 'shipped' || targetTab === 'delivered') {
+          setOrderMode('TRACKING');
+          setTrackingSubTab('SHIPPED');
         } else if (targetTab === 'tracking') {
           setOrderMode('TRACKING');
         } else if (targetTab === 'bulk') {
@@ -1490,7 +1589,10 @@
 
         setBulkFileName(file.name);
 
-        const defaultProdName = farmProfile?.products?.[0]?.name || '산지 직송 농산물';
+        const farmProducts = Array.isArray(farmProfile?.products) ? farmProfile.products : [];
+        const baseSelectedProd = selectedProduct || farmProducts[0] || null;
+        const defaultProdName = (baseSelectedProd && baseSelectedProd.name ? String(baseSelectedProd.name).trim() : '') || '산지 직송 농산물';
+        const defaultProdPrice = Number(baseSelectedProd?.salePrice || baseSelectedProd?.price || 55000);
         const fileExt = file.name.split('.').pop().toLowerCase();
 
         // 전화번호 정규화 헬퍼
@@ -1513,9 +1615,11 @@
 
           let parsedRows = [];
 
-          // 1) 헤더 행 찾기 및 컬럼 인덱스 매핑 (주문인, 연락처, 수령인, 전화번호 등 10대 항목 지원)
+          // 1) 헤더 행 찾기 및 컬럼 인덱스 매핑 (1~2행 타이틀/안내 행 건너뛰고 3행 헤더 포함 11대 항목 지원)
+          // [순번, 주문인, 연락처, 수령인, 전화번호, 도로명주소, 상세주소, 우편번호, 상품명, 수량, 배송메모]
           let headerIdx = -1;
           let colMap = {
+            seq: -1,
             orderer: -1,
             ordererPhone: -1,
             receiver: -1,
@@ -1528,63 +1632,109 @@
             note: -1
           };
 
-          for (let r = 0; r < Math.min(rows.length, 5); r++) {
-            const rowStr = rows[r].map(c => String(c || '').trim());
-            const hasOrderer = rowStr.some(c => /주문인|주문자|보내는\s*분|보낸사람/.test(c));
-            const hasReceiver = rowStr.some(c => /수령인|받는\s*분|받는사람|성명|이름|고객명/.test(c));
-            const hasAddress = rowStr.some(c => /주소|배송지|도로명|지번/.test(c));
-            const hasPhone = rowStr.some(c => /전화|연락처|휴대폰|핸드폰|번호/.test(c));
+          const headerScanLimit = Math.min(rows.length, 10);
+          for (let r = 0; r < headerScanLimit; r++) {
+            const rowStr = (rows[r] || []).map(c => String(c || '').trim());
+            const candidate = {
+              seq: -1,
+              orderer: -1,
+              ordererPhone: -1,
+              receiver: -1,
+              phone: -1,
+              address: -1,
+              detailAddress: -1,
+              zip: -1,
+              product: -1,
+              qty: -1,
+              note: -1
+            };
+            let matchedCount = 0;
 
-            if (hasOrderer || hasReceiver || hasAddress || hasPhone) {
+            rowStr.forEach((colName, cIdx) => {
+              // 긴 타이틀/안내 문구 행을 헤더로 오인하지 않도록 짧은 라벨 셀만 매칭
+              if (!colName || colName.length > 20) return;
+
+              if (/^(순번|연번|번호|no\.?|#)$/i.test(colName) && candidate.seq === -1) {
+                candidate.seq = cIdx;
+                matchedCount++;
+              }
+              else if (/우편번호|우편|zonecode|zip/i.test(colName) && candidate.zip === -1) {
+                candidate.zip = cIdx;
+                matchedCount++;
+              }
+              else if (/주문인|주문자|보내는\s*분|보낸사람|발송인|주문자명/.test(colName) && candidate.orderer === -1) {
+                candidate.orderer = cIdx;
+                matchedCount++;
+              }
+              else if (/^연락처$|주문인\s*연락처|주문자\s*연락처|주문인\s*전화|보내는\s*분\s*전화/.test(colName) && candidate.ordererPhone === -1) {
+                candidate.ordererPhone = cIdx;
+                matchedCount++;
+              }
+              else if (/수령인|받는\s*분|받는사람|고객명/.test(colName) && candidate.receiver === -1) {
+                candidate.receiver = cIdx;
+                matchedCount++;
+              }
+              else if (/^전화번호$|수령인\s*전화|받는\s*분\s*전화|전화번호|휴대폰|핸드폰|전화|tel|phone/i.test(colName) && candidate.phone === -1) {
+                candidate.phone = cIdx;
+                matchedCount++;
+              }
+              else if (/상세주소|동호수|상세/i.test(colName) && candidate.detailAddress === -1) {
+                candidate.detailAddress = cIdx;
+                matchedCount++;
+              }
+              else if (/도로명주소|배송지|주소|도로명/i.test(colName) && candidate.address === -1) {
+                candidate.address = cIdx;
+                matchedCount++;
+              }
+              else if (/상품명|품목|상품|품종/i.test(colName) && candidate.product === -1) {
+                candidate.product = cIdx;
+                matchedCount++;
+              }
+              else if (/수량|박스|상자|개수|qty/i.test(colName) && candidate.qty === -1) {
+                candidate.qty = cIdx;
+                matchedCount++;
+              }
+              else if (/배송메모|요청사항|메모|비고|note/i.test(colName) && candidate.note === -1) {
+                candidate.note = cIdx;
+                matchedCount++;
+              }
+              else if (/^(성명|이름)$/.test(colName) && candidate.receiver === -1) {
+                candidate.receiver = cIdx;
+                matchedCount++;
+              }
+            });
+
+            // 최소 2개 이상의 표준 헤더 컬럼이 일치하고 핵심 열(주문인/수령인/주소 중 하나)이 존재할 때만 헤더 행으로 확정
+            const hasCoreCol = candidate.orderer !== -1 || candidate.receiver !== -1 || candidate.address !== -1;
+            if (matchedCount >= 2 && hasCoreCol) {
+              // 구형 8개 열(주문인 없이 수령인+연락처만 있는 서식) 호환 보정
+              if (candidate.orderer === -1 && candidate.phone === -1 && candidate.ordererPhone !== -1) {
+                candidate.phone = candidate.ordererPhone;
+                candidate.ordererPhone = -1;
+              }
               headerIdx = r;
-              rowStr.forEach((colName, cIdx) => {
-                if (/주문인|주문자|보내는\s*분|보낸사람|발송인|주문자명/.test(colName) && colMap.orderer === -1) {
-                  colMap.orderer = cIdx;
-                }
-                else if (/^연락처$|주문인연락처|주문자연락처|주문인\s*전화|보내는분전화/.test(colName) && colMap.ordererPhone === -1) {
-                  colMap.ordererPhone = cIdx;
-                }
-                else if (/수령인|받는\s*분|받는사람|고객명/.test(colName) && colMap.receiver === -1) {
-                  colMap.receiver = cIdx;
-                }
-                else if (/전화|전화번호|휴대폰|핸드폰|수령인전화|받는분전화|tel|phone/i.test(colName) && colMap.phone === -1) {
-                  colMap.phone = cIdx;
-                }
-                else if (/상세주소|동호수|상세/i.test(colName) && colMap.detailAddress === -1) {
-                  colMap.detailAddress = cIdx;
-                }
-                else if (/도로명주소|배송지|주소|도로명/i.test(colName) && colMap.address === -1) {
-                  colMap.address = cIdx;
-                }
-                else if (/우편번호|우편|zonecode|zip/i.test(colName) && colMap.zip === -1) {
-                  colMap.zip = cIdx;
-                }
-                else if (/상품명|품목|상품|품종/i.test(colName) && colMap.product === -1) {
-                  colMap.product = cIdx;
-                }
-                else if (/수량|박스|상자|개수|qty/i.test(colName) && colMap.qty === -1) {
-                  colMap.qty = cIdx;
-                }
-                else if (/배송메모|요청사항|메모|비고|note/i.test(colName) && colMap.note === -1) {
-                  colMap.note = cIdx;
-                }
-                else if (/성명|이름/.test(colName) && colMap.receiver === -1) {
-                  colMap.receiver = cIdx;
-                }
-              });
+              colMap = candidate;
               break;
             }
           }
 
-          // 헤더가 감지되지 않은 경우 기본 표준 10개 인덱스 순서 적용
-          // [주문인(0), 연락처(1), 수령인(2), 전화번호(3), 도로명주소(4), 상세주소(5), 우편번호(6), 상품명(7), 수량(8), 배송메모(9)]
+          // 헤더가 감지되지 않은 경우 기본 인덱스 순서 적용 (신규 10열 우편번호 제외 서식 / 구형 11열·10열 서식 호환)
           if (headerIdx === -1) {
-            colMap = { orderer: 0, ordererPhone: 1, receiver: 2, phone: 3, address: 4, detailAddress: 5, zip: 6, product: 7, qty: 8, note: 9 };
+            const firstDataRow = rows.find(r => Array.isArray(r) && r.some(c => String(c || '').trim() !== ''));
+            const col0IsSeq = firstDataRow && /^\d+$/.test(String(firstDataRow[0] || '').trim());
+            if (col0IsSeq && firstDataRow.length >= 11) {
+              colMap = { seq: 0, orderer: 1, ordererPhone: 2, receiver: 3, phone: 4, address: 5, detailAddress: 6, zip: 7, product: 8, qty: 9, note: 10 };
+            } else if (col0IsSeq && firstDataRow.length >= 10) {
+              colMap = { seq: 0, orderer: 1, ordererPhone: 2, receiver: 3, phone: 4, address: 5, detailAddress: 6, zip: -1, product: 7, qty: 8, note: 9 };
+            } else {
+              colMap = { seq: -1, orderer: 0, ordererPhone: 1, receiver: 2, phone: 3, address: 4, detailAddress: 5, zip: 6, product: 7, qty: 8, note: 9 };
+            }
           } else {
             // 구형 8개 열 서식 호환 (주문인/연락처 없는 서식 보정)
-            if (colMap.receiver === -1 && colMap.orderer === -1) colMap.receiver = 0;
-            if (colMap.phone === -1 && colMap.ordererPhone === -1) colMap.phone = 1;
-            if (colMap.address === -1) colMap.address = colMap.receiver === 0 ? 2 : 4;
+            const baseOffset = colMap.seq === 0 ? 1 : 0;
+            if (colMap.receiver === -1 && colMap.orderer === -1) colMap.receiver = baseOffset;
+            if (colMap.phone === -1 && colMap.ordererPhone === -1) colMap.phone = baseOffset + 1;
+            if (colMap.address === -1) colMap.address = colMap.receiver === baseOffset ? baseOffset + 2 : baseOffset + 4;
           }
 
           const startRow = headerIdx !== -1 ? headerIdx + 1 : 0;
@@ -1599,12 +1749,34 @@
             const phoneRaw = colMap.phone !== -1 ? String(row[colMap.phone] || '').trim() : '';
             const address = colMap.address !== -1 ? String(row[colMap.address] || '').trim() : '';
 
-            // 최소 수령인, 주문자 또는 주소가 있는 행만 유효 주문으로 인정
+            // 순번 또는 H4 예시 상품명만 남아 있고 주문인/수령인/주소가 비어 있는 빈 행·예시 행은 주문 집계에서 제외
             if (!receiver && !address && !orderer) continue;
+            // 타이틀/안내/중복 헤더 행 방어
+            if (
+              /^상품\s*주문\s*및\s*배송\s*신청서/.test(orderer) ||
+              /^※/.test(orderer) ||
+              (orderer === '주문인' && receiver === '수령인')
+            ) continue;
 
             const detailAddress = colMap.detailAddress !== -1 ? String(row[colMap.detailAddress] || '').trim() : '';
-            const zip = colMap.zip !== -1 ? String(row[colMap.zip] || '').trim() : '32145';
-            const product = colMap.product !== -1 && row[colMap.product] ? String(row[colMap.product]).trim() : defaultProdName;
+            const zip = colMap.zip !== -1 ? String(row[colMap.zip] || '').trim() : '';
+            const rawProduct = colMap.product !== -1 && row[colMap.product] ? String(row[colMap.product]).trim() : '';
+
+            // 등록 상품 목록 매칭: 상품명이 공란이거나 등록 목록에 없는 값이면 현재 화면 선택 기준 상품 및 단가 자동 적용
+            let matchedProd = null;
+            if (rawProduct && farmProducts.length > 0) {
+              const normRaw = rawProduct.replace(/\s+/g, '').toLowerCase();
+              matchedProd =
+                farmProducts.find(p => p && p.name && String(p.name).trim() === rawProduct) ||
+                farmProducts.find(p => p && p.name && String(p.name).replace(/\s+/g, '').toLowerCase() === normRaw);
+            }
+            const finalProductName = matchedProd
+              ? String(matchedProd.name).trim()
+              : (farmProducts.length > 0 ? defaultProdName : (rawProduct || defaultProdName));
+            const finalUnitPrice = matchedProd
+              ? (Number(matchedProd.salePrice || matchedProd.price) || defaultProdPrice)
+              : defaultProdPrice;
+
             const qtyVal = colMap.qty !== -1 ? parseInt(String(row[colMap.qty]).replace(/[^0-9]/g, ''), 10) : 1;
             const note = colMap.note !== -1 ? String(row[colMap.note] || '').trim() : '부재 시 문 앞 보관';
 
@@ -1623,8 +1795,10 @@
               phone: effectivePhone,
               address: address || '도로명 주소 확인 필요',
               detailAddress: detailAddress,
-              zip: zip || '32145',
-              product: product || defaultProdName,
+              zip: zip,
+              product: finalProductName,
+              unitPrice: finalUnitPrice,
+              price: finalUnitPrice,
               qty: isNaN(qtyVal) || qtyVal <= 0 ? 1 : qtyVal,
               note: note || '배송 전 연락'
             });
@@ -1641,12 +1815,25 @@
 
         const reader = new FileReader();
 
-        // 1) SheetJS (XLSX) 라이브러리가 로드된 경우 (모든 .xlsx, .xls, .csv 바이너리 파싱 지원)
+        // 1) SheetJS (XLSX) 라이브러리가 로드된 경우 (모든 .xlsx, .xls, .csv 파싱 지원)
         if (window.XLSX && typeof window.XLSX.read === 'function') {
           reader.onload = (event) => {
             try {
               const data = new Uint8Array(event.target.result);
-              const workbook = window.XLSX.read(data, { type: 'array', cellDates: true });
+              let workbook;
+              if (fileExt === 'csv') {
+                // CSV 한글 인코딩(UTF-8 / EUC-KR) 자동 디코딩 후 SheetJS 파싱
+                let csvText = '';
+                try {
+                  csvText = new TextDecoder('utf-8', { fatal: true }).decode(data);
+                } catch (_) {
+                  csvText = new TextDecoder('euc-kr').decode(data);
+                }
+                csvText = csvText.replace(/^\uFEFF/, '');
+                workbook = window.XLSX.read(csvText, { type: 'string', raw: true });
+              } else {
+                workbook = window.XLSX.read(data, { type: 'array', cellDates: true });
+              }
               const firstSheetName = workbook.SheetNames[0];
               const worksheet = workbook.Sheets[firstSheetName];
               // 2차원 배열로 추출
@@ -1671,49 +1858,113 @@
               alert('파일 읽기 중 오류가 발생했습니다.');
             }
           };
-          reader.readAsText(file, 'euc-kr');
+          reader.readAsText(file, 'utf-8');
         }
       };
 
-      // 엑셀 템플릿 다운로드 (10개 열: 주문인, 연락처, 수령인, 전화번호, 도로명주소, 상세주소, 우편번호, 상품명, 수량, 배송메모)
+      // 엑셀 템플릿 다운로드 (1행 타이틀, 2행 안내/여백, 3행 10개 열 헤더 A~J [우편번호 제외], 4행 H4 연한 회색 상품명 예시, 5행 이하 빈칸)
       const handleDownloadTemplate = () => {
-        const headers = ["주문인", "연락처", "수령인", "전화번호", "도로명주소", "상세주소", "우편번호", "상품명", "수량", "배송메모"];
+        const titleText = "상품 주문 및 배송 신청서";
+        const guideText = "※ 4행부터 주문 내역을 입력해 주세요. (순번은 1, 2... 순으로 기재 / 4행 상품명은 입력 예시이며, 공란 시 화면의 선택 상품이 자동 적용됩니다)";
+        const headers = ["순번", "주문인", "연락처", "수령인", "전화번호", "도로명주소", "상세주소", "상품명", "수량", "배송메모"];
+
+        // 현재 화면 선택 기준 대표 상품명 추출
+        const farmProducts = Array.isArray(farmProfile?.products) ? farmProfile.products : [];
+        const baseSelectedProd = selectedProduct || farmProducts[0] || null;
+        const defaultProductName = (baseSelectedProd && baseSelectedProd.name ? String(baseSelectedProd.name).trim() : '') || '산지 직송 농산물';
 
         if (window.XLSX && typeof window.XLSX.utils !== 'undefined') {
-          // 1행 목차(헤더)만 포함하고 2행 이후는 데이터 행이 없는 순수 빈 서식 생성
-          const ws = window.XLSX.utils.aoa_to_sheet([headers]);
+          const titleRow = [titleText, "", "", "", "", "", "", "", "", ""];
+          const guideRow = [guideText, "", "", "", "", "", "", "", "", ""];
+          // 4행(첫 데이터 행) H4에만 대표 상품명 예시 배치, 5행 이하(H5~)는 공란 유지
+          const templateDataRows = Array.from({ length: 10 }, (_, idx) => [
+            idx + 1, "", "", "", "", "", "", idx === 0 ? defaultProductName : "", "", ""
+          ]);
+          const aoa = [titleRow, guideRow, headers, ...templateDataRows];
+          const ws = window.XLSX.utils.aoa_to_sheet(aoa);
 
-          // 열 너비(!cols): 주문인(12), 연락처(16), 수령인(12), 전화번호(16), 도로명주소(35), 상세주소(20), 우편번호(10), 상품명(24), 수량(8), 배송메모(25) 설정
-          ws['!cols'] = [
-            { wch: 12 }, // 주문인
-            { wch: 16 }, // 연락처
-            { wch: 12 }, // 수령인
-            { wch: 16 }, // 전화번호
-            { wch: 35 }, // 도로명주소
-            { wch: 20 }, // 상세주소
-            { wch: 10 }, // 우편번호
-            { wch: 24 }, // 상품명
-            { wch: 8 },  // 수량
-            { wch: 25 }  // 배송메모
+          // 1행 타이틀(A1:J1), 2행 안내/여백(A2:J2) 병합
+          ws['!merges'] = [
+            { s: { r: 0, c: 0 }, e: { r: 0, c: 9 } },
+            { s: { r: 1, c: 0 }, e: { r: 1, c: 9 } }
           ];
 
-          // 1행 행 높이 설정 (28pt)
-          ws['!rows'] = [{ hpt: 28 }];
+          // 열 너비(!cols): 순번(7), 주문인(12), 연락처(16), 수령인(12), 전화번호(16), 도로명주소(36), 상세주소(22), 상품명(26), 수량(8), 배송메모(25)
+          ws['!cols'] = [
+            { wch: 7 },  // A: 순번
+            { wch: 12 }, // B: 주문인
+            { wch: 16 }, // C: 연락처
+            { wch: 12 }, // D: 수령인
+            { wch: 16 }, // E: 전화번호
+            { wch: 36 }, // F: 도로명주소
+            { wch: 22 }, // G: 상세주소
+            { wch: 26 }, // H: 상품명
+            { wch: 8 },  // I: 수량
+            { wch: 25 }  // J: 배송메모
+          ];
 
-          // 1행 셀 스타일 적용: 소프트 그린 배경(#E8F5E9), 진한 글씨(#1E293B), 가운데 정렬(horizontal: center, vertical: center)
+          // 행 높이 설정: 1행 타이틀(36pt), 2행 안내(22pt), 3행 헤더(28pt), 4~13행 입력행(22pt)
+          ws['!rows'] = [
+            { hpt: 36 },
+            { hpt: 22 },
+            { hpt: 28 },
+            ...templateDataRows.map(() => ({ hpt: 22 }))
+          ];
+
           const colLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+
+          // 1행 타이틀 스타일 (가운데 정렬, 강조 스타일)
           colLetters.forEach((col) => {
             const cellRef = col + '1';
+            if (!ws[cellRef]) ws[cellRef] = { t: 's', v: '' };
+            ws[cellRef].s = {
+              fill: { fgColor: { rgb: "ECFDF5" } },
+              font: {
+                name: "맑은 고딕",
+                sz: 16,
+                bold: true,
+                color: { rgb: "065F46" }
+              },
+              alignment: {
+                horizontal: "center",
+                vertical: "center"
+              },
+              border: {
+                bottom: { style: "medium", color: { rgb: "10B981" } }
+              }
+            };
+          });
+
+          // 2행 안내/여백 스타일
+          colLetters.forEach((col) => {
+            const cellRef = col + '2';
+            if (!ws[cellRef]) ws[cellRef] = { t: 's', v: '' };
+            ws[cellRef].s = {
+              font: {
+                name: "맑은 고딕",
+                sz: 9.5,
+                color: { rgb: "64748B" }
+              },
+              alignment: {
+                horizontal: "left",
+                vertical: "center"
+              }
+            };
+          });
+
+          // 3행 헤더 스타일 (소프트 그린 배경 #E8F5E9, 진한 글씨 #1E293B, 가운데 정렬)
+          colLetters.forEach((col) => {
+            const cellRef = col + '3';
             if (ws[cellRef]) {
               ws[cellRef].s = {
                 fill: {
-                  fgColor: { rgb: "E8F5E9" } // 은은한 소프트 그린 배경 (#E8F5E9)
+                  fgColor: { rgb: "E8F5E9" }
                 },
                 font: {
                   name: "맑은 고딕",
                   sz: 11,
                   bold: true,
-                  color: { rgb: "1E293B" } // 진한 글씨
+                  color: { rgb: "1E293B" }
                 },
                 alignment: {
                   horizontal: "center",
@@ -1729,14 +1980,49 @@
             }
           });
 
+          // 4~13행 입력행 스타일 (A열 순번 1~10 가운데 정렬, H4 예시 상품명만 연한 회색 희미한 스타일)
+          for (let rNum = 4; rNum <= 13; rNum++) {
+            colLetters.forEach((col) => {
+              const cellRef = col + rNum;
+              if (!ws[cellRef]) ws[cellRef] = { t: 's', v: '' };
+              const isProductExampleCell = (rNum === 4 && col === 'H');
+              ws[cellRef].s = {
+                font: {
+                  name: "맑은 고딕",
+                  sz: 10.5,
+                  italic: isProductExampleCell,
+                  color: { rgb: isProductExampleCell ? "94A3B8" : (col === 'A' ? "475569" : "0F172A") }
+                },
+                alignment: {
+                  horizontal: col === 'A' || col === 'I' ? "center" : "left",
+                  vertical: "center"
+                },
+                border: {
+                  top: { style: "thin", color: { rgb: "E2E8F0" } },
+                  bottom: { style: "thin", color: { rgb: "E2E8F0" } },
+                  left: { style: "thin", color: { rgb: "E2E8F0" } },
+                  right: { style: "thin", color: { rgb: "E2E8F0" } }
+                }
+              };
+            });
+          }
+
           const wb = window.XLSX.utils.book_new();
           window.XLSX.utils.book_append_sheet(wb, ws, "대량주문명단");
 
-          // 실제 규격에 맞는 순수 바이너리 .xlsx 파일로 다운로드 (보안 경고창 원천 차단)
+          // 드롭다운(데이터 유효성 검사) 없이 순수 바이너리 .xlsx 표준 서식 다운로드
           window.XLSX.writeFile(wb, "OOMS_대량주문_표준양식_템플릿.xlsx");
         } else {
-          // Fallback: UTF-8 BOM CSV
-          const csvContent = "\uFEFF" + headers.join(',') + "\n";
+          // Fallback: UTF-8 BOM CSV (1행 타이틀, 2행 안내/여백, 3행 A~J 헤더, 4행 H4 예시 상품명, 5행 이하 빈칸)
+          const safeProdCsv = `"${defaultProductName.replace(/"/g, '""')}"`;
+          const csvRows = [
+            titleText,
+            guideText,
+            headers.join(','),
+            `1,,,,,,,${safeProdCsv},,`,
+            '2,,,,,,,,,'
+          ];
+          const csvContent = "\uFEFF" + csvRows.join('\n') + "\n";
           const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
           const link = document.createElement("a");
           link.href = URL.createObjectURL(blob);
@@ -1764,8 +2050,7 @@
         let existingOrders = ordersList || [];
 
         const currentFarmCode = farmProfile?.merchantCode || farmProfile?.code || 'FARM-2026-224';
-        const urlParams = new URLSearchParams(window.location.search);
-        const urlRef = urlParams.get('ref') || urlParams.get('refId') || 'DIRECT';
+        const urlRef = resolveActiveUrlRef(currentFarmCode);
 
         // 단일 주문 vs N건 다중 분할 주문 대상 배열 구성
         const ordersToSubmit = (parsedData.is_multiple && parsedData.multiple_orders && parsedData.multiple_orders.length > 1)
@@ -1817,6 +2102,7 @@
             orderId: newOrderId,
             refId: urlRef,
             ref: urlRef,
+            ref_code: urlRef !== 'DIRECT' ? urlRef : null,
             farmCode: currentFarmCode,
             senderName,
             senderPhone,
@@ -1931,17 +2217,53 @@
         setNormalOrderStep(2);
       };
 
-      // "주문자와 받는 분이 같습니다" 체크박스 토글
+      // 휴대전화 번호 포매팅 헬퍼 (React 제어 입력 안전 동기화)
+      const formatOrderPhone = (raw) => {
+        const digits = String(raw || '').replace(/[^0-9]/g, '').slice(0, 11);
+        if (digits.length >= 11) return digits.replace(/(\d{3})(\d{4})(\d{4})/, '$1-$2-$3');
+        if (digits.length >= 7) return digits.replace(/(\d{3})(\d{3,4})(\d+)/, '$1-$2-$3');
+        if (digits.length >= 4) return digits.replace(/(\d{3})(\d+)/, '$1-$2');
+        return digits;
+      };
+
+      // "주문자와 받는 분이 같습니다" / "주문자와 동일" 단일 동기화 토글 핸들러
       const handleSameAsSenderToggle = (checked) => {
         setSameAsSender(checked);
         if (checked) {
+          const domName = (document.getElementById('normal_sender_name')?.value || '').trim();
+          const domPhone = formatOrderPhone(document.getElementById('normal_sender_phone')?.value || '');
+          const syncedName = (normalSender.name || '').trim() || domName;
+          const syncedPhone = formatOrderPhone(normalSender.phone || '') || domPhone;
+
+          if (syncedName && syncedName !== normalSender.name || syncedPhone && syncedPhone !== normalSender.phone) {
+            setNormalSender(prev => ({
+              ...prev,
+              name: syncedName || prev.name,
+              phone: syncedPhone || prev.phone
+            }));
+          }
           setNormalReceiver(prev => ({
             ...prev,
-            name: normalSender.name || prev.name,
-            phone: normalSender.phone || prev.phone
+            name: syncedName || prev.name,
+            phone: syncedPhone || prev.phone
           }));
         }
       };
+
+      // 동일 체크가 켜진 상태에서 주문자 성함/연락처 변경 시 수령인 성함/연락처 실시간 동기화
+      useEffect(() => {
+        if (!sameAsSender) return;
+        const syncedName = normalSender.name || '';
+        const syncedPhone = normalSender.phone || '';
+        setNormalReceiver(prev => {
+          if (prev.name === syncedName && prev.phone === syncedPhone) return prev;
+          return {
+            ...prev,
+            name: syncedName,
+            phone: syncedPhone
+          };
+        });
+      }, [sameAsSender, normalSender.name, normalSender.phone]);
 
       // 행정안전부 도로명주소 검색 실행 (index.html 1:1 표준 API 연동 및 지능형 Fallback)
       const handleExecuteAddressSearch = async (queryStr) => {
@@ -2018,13 +2340,14 @@
         setAddressSearchResults(matched);
       };
 
-      // 표준 카카오(Daum) 우편번호 도로명주소 검색 함수
+      // 표준 카카오 우편번호 도로명주소 검색 함수 (t1.kakaocdn.net)
       const openAddressSearch = () => {
-        if (typeof daum === 'undefined' || !daum.Postcode) {
+        const PostcodeCtor = (window.kakao && window.kakao.Postcode) || (window.daum && window.daum.Postcode);
+        if (!PostcodeCtor) {
           alert('주소 검색 서비스를 불러오는 중입니다. 잠시 후 다시 시도해주세요.');
           return;
         }
-        new daum.Postcode({
+        new PostcodeCtor({
           oncomplete: function(data) {
             // 1. 도로명 주소 또는 지번 주소 선택
             var fullAddr = data.userSelectedType === 'R' ? data.roadAddress : data.jibunAddress;
@@ -2164,21 +2487,34 @@
       const handleDirectConfirmNormalOrder = async (e) => {
         if (e) e.preventDefault();
 
-        // 1. 유효성 검증
-        if (!normalSender.name.trim()) {
+        // 1. 유효성 검증 (DOM autofill/동기화 값까지 안전 확보)
+        const resolvedSenderName = (normalSender.name || document.getElementById('normal_sender_name')?.value || '').trim();
+        const resolvedSenderPhone = formatOrderPhone(normalSender.phone || document.getElementById('normal_sender_phone')?.value || '');
+        const resolvedReceiverName = (
+          sameAsSender
+            ? resolvedSenderName
+            : (normalReceiver.name || document.getElementById('normal_receiver_name')?.value || '')
+        ).trim();
+        const resolvedReceiverPhone = formatOrderPhone(
+          sameAsSender
+            ? resolvedSenderPhone
+            : (normalReceiver.phone || document.getElementById('normal_receiver_phone')?.value || '')
+        );
+
+        if (!resolvedSenderName) {
           alert('주문자(보내는 분) 성함을 입력해주세요.');
           return;
         }
         const phoneRegex = /^01[0-9]-?[0-9]{3,4}-?[0-9]{4}$/;
-        if (!normalSender.phone.trim() || !phoneRegex.test(normalSender.phone.trim().replace(/-/g, ''))) {
+        if (!resolvedSenderPhone || !phoneRegex.test(resolvedSenderPhone.replace(/-/g, ''))) {
           alert('올바른 주문자 휴대폰 번호를 입력해주세요. (예: 010-1234-5678)');
           return;
         }
-        if (!normalReceiver.name.trim()) {
+        if (!resolvedReceiverName) {
           alert('받는 분(수령인) 성함을 입력해주세요.');
           return;
         }
-        if (!normalReceiver.phone.trim()) {
+        if (!resolvedReceiverPhone) {
           alert('받는 분 연락처를 입력해주세요.');
           return;
         }
@@ -2191,7 +2527,7 @@
           return;
         }
 
-        const confirmMsg = `[카카오 알림톡 발송 동의 안내]\n주문 내역 및 배송 상태 안내를 주문자(${normalSender.name.trim()}님) 휴대폰 번호(${normalSender.phone.trim()})로 카카오 알림톡/SMS로 전송하는 것에 동의하십니까?\n\n(취소 시 주문 접수가 진행되지 않습니다.)`;
+        const confirmMsg = `[카카오 알림톡 발송 동의 안내]\n주문 내역 및 배송 상태 안내를 주문자(${resolvedSenderName}님) 휴대폰 번호(${resolvedSenderPhone})로 카카오 알림톡/SMS로 전송하는 것에 동의하십니까?\n\n(취소 시 주문 접수가 진행되지 않습니다.)`;
         if (!confirm(confirmMsg)) {
           return;
         }
@@ -2234,14 +2570,14 @@
           : (normalReceiver.deliveryMemo || '문 앞 보관');
 
         const newOrderId = 'ORD-NORM-' + Date.now().toString().slice(-4);
-        const urlRef = urlParams.get('ref') || urlParams.get('refId') || 'DIRECT';
-        const sName = normalSender.name.trim();
-        const sPhone = normalSender.phone.trim();
-        const rName = normalReceiver.name.trim();
-        const rPhone = normalReceiver.phone.trim();
+        const urlRef = resolveActiveUrlRef(targetFarmCode);
+        const sName = resolvedSenderName;
+        const sPhone = resolvedSenderPhone;
+        const rName = resolvedReceiverName;
+        const rPhone = resolvedReceiverPhone;
         const fullAddress = normalReceiver.roadAddress.trim();
         const dAddress = normalReceiver.detailAddress.trim();
-        const zipCode = normalReceiver.zip.trim() || '06236';
+        const zipCode = normalReceiver.zip.trim();
 
         // [사전예약 Cap 검증] 선택된 상품과 매칭되는 작기 정식 데이터 확인
         let matchedPlanting = null;
@@ -2275,12 +2611,17 @@
           orderId: newOrderId,
           refId: urlRef, // 링크별 발급된 고객 고유 식별자 (1:1 매핑)
           ref: urlRef,
+          ref_code: urlRef !== 'DIRECT' ? urlRef : null,
           farmCode: targetFarmCode,
           farmName: targetFarmName,
           senderName: sName,
           senderPhone: sPhone,
+          orderer_name: sName,
+          orderer_phone: sPhone,
           receiverName: rName,
           receiverPhone: rPhone,
+          recipient_name: rName,
+          recipient_phone: rPhone,
           postcode: zipCode,
           address: fullAddress,
           detailAddress: dAddress,
@@ -2369,12 +2710,15 @@
           console.error('일반 주문 저장 오류:', storageErr);
         }
 
-        // 4. 주문 접수 완료 확인 영수증 표시 및 상태 안내 (화면 유지 UX)
+        // 4. 주문 확정 직후 일반 주문 입력 폼 전체 리셋 (이전 주문 자동 불러오기 차단)
+        resetNormalOrderForm();
+
+        // 5. 주문 접수 완료 확인 영수증 표시 및 상태 안내 (화면 유지 UX)
         setCompletedOrder(newOrder);
         setJustPlacedOrderId(newOrderId);
         setTrackedOrder(newOrder);
-        setHasSearched(true);
-        setSearchQuery(newOrderId);
+        setHasSearched(false);
+        setSearchQuery('');
         setDetectedSession({
           orderId: newOrderId,
           customerName: sName,
@@ -2421,7 +2765,6 @@
 
         // 현재 URL 및 로컬스토리지에서 농가코드(farmCode) 엄격 추출
         const urlParams = new URLSearchParams(window.location.search);
-        const urlRef = urlParams.get('ref') || urlParams.get('refId') || 'DIRECT';
         const targetFarmCode = urlParams.get('farm') || 
                                urlParams.get('code') || 
                                urlParams.get('merchantCode') || 
@@ -2430,6 +2773,7 @@
                                farmProfile?.farmCode || 
                                farmProfile?.code || 
                                'FARM-2026-224';
+        const urlRef = resolveActiveUrlRef(targetFarmCode);
 
         const targetFarmName = farmProfile?.farmName || "태안 사과농장";
         const nowIso = new Date().toISOString();
@@ -2469,6 +2813,7 @@
             id: newOrderId,
             refId: urlRef,
             ref: urlRef,
+            ref_code: urlRef !== 'DIRECT' ? urlRef : null,
             farmCode: targetFarmCode,
             farmName: targetFarmName,
             ordererName: senderName,
@@ -2580,46 +2925,46 @@
           )}
 
           {/* 최상단 네비게이션 헤더 (심플 직거래 주문 전용 뷰) */}
-          <header className="bg-white border-b border-slate-200 px-4 py-2.5 sticky top-0 z-40 shadow-xs">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="text-lg">🌱</span>
-                <span className="text-sm font-bold text-slate-800">산지직송 직거래 주문 (농장 전용)</span>
+          <header className="bg-white border-b border-slate-200 px-3.5 py-2.5 sticky top-0 z-40 shadow-xs">
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-lg shrink-0">🌱</span>
+                <span className="text-[15px] font-extrabold text-slate-900 truncate">산지직송 직거래 주문</span>
               </div>
               <button 
                 type="button"
                 onClick={() => setSeniorMode(!seniorMode)}
-                className="flex items-center gap-1 text-[11px] bg-harvest-500 hover:bg-harvest-600 text-white px-2.5 py-1 rounded-full font-bold shadow-sm transition-all shrink-0 cursor-pointer"
+                className="flex items-center gap-1 text-xs bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 rounded-full font-bold shadow-sm transition-all shrink-0 whitespace-nowrap cursor-pointer"
               >
-                👓 {seniorMode ? '일반' : '큰글씨'}
+                👓 {seniorMode ? '일반글씨' : '큰글씨'}
               </button>
             </div>
           </header>
 
-          {/* 1. 상단 농가 프로필 배지 (동적 바인딩) */}
-          <div className="bg-gradient-to-r from-farm-600 to-farm-700 text-white p-4 rounded-b-3xl shadow-md">
-            <div className="flex items-center gap-3">
-              <div className="w-14 h-14 rounded-full overflow-hidden border-2 border-white shadow-inner bg-farm-100 shrink-0 flex items-center justify-center text-2xl">
+          {/* 1. 상단 농가 프로필 배지 (동적 바인딩 · 딥 에메랄드 고대비 테마) */}
+          <div className="bg-gradient-to-r from-emerald-800 to-emerald-700 text-white px-3.5 py-3.5 rounded-b-3xl shadow-md">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-12 h-12 rounded-full overflow-hidden border-2 border-white shadow-inner bg-emerald-50 shrink-0 flex items-center justify-center text-2xl">
                 <span>🌾</span>
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <h1 className={`${seniorMode ? 'text-xl' : 'text-lg'} font-extrabold tracking-tight truncate`}>
+                  <h1 className={`${seniorMode ? 'text-xl' : 'text-lg'} font-black tracking-tight text-white truncate`}>
                     {farmProfile?.farmName || '산지 농가'}
                   </h1>
-                  <span className="text-[10px] bg-white/20 px-1.5 py-0.2 rounded font-mono">
+                  <span className="text-xs bg-white/20 text-white px-2 py-0.5 rounded font-mono font-bold whitespace-nowrap">
                     {farmProfile?.merchantCode || 'FARM-001'}
                   </span>
                 </div>
-                <p className="text-farm-100 text-[11px] mt-0.5 font-medium truncate">
-                  대표 농부 {farmProfile?.ownerName || farmProfile?.repName || farmProfile?.owner || '김혜진 대표'} • {farmProfile?.address || '충청남도 태안군 소원면 소근로 54-16'}
+                <p className="text-emerald-50 text-[13px] mt-0.5 font-semibold truncate">
+                  대표 농부 {farmProfile?.ownerName || farmProfile?.repName || farmProfile?.owner || '김혜진 대표'} · {farmProfile?.address || '충청남도 태안군 소원면 소근로 54-16'}
                 </p>
-                <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                  <span className="bg-yellow-400 text-slate-900 text-[10px] font-bold px-1.5 py-0.2 rounded shadow-xs">
+                <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                  <span className="bg-amber-300 text-slate-900 text-xs font-extrabold px-2 py-0.5 rounded shadow-xs whitespace-nowrap">
                     {farmProfile?.brix || '당도 15.5 Brix 보증'}
                   </span>
                   {farmProfile?.phone && (
-                    <span className="text-[10px] text-farm-100 font-mono">
+                    <span className="text-xs text-white font-mono font-bold whitespace-nowrap">
                       📞 {farmProfile.phone}
                     </span>
                   )}
@@ -2629,8 +2974,8 @@
 
             {/* 해당 농가의 실제 등록 상품 안내 뱃지 바 */}
             {farmProfile?.products && farmProfile.products.length > 0 && (
-              <div className="mt-3 pt-2.5 border-t border-white/20 flex items-center gap-1.5 overflow-x-auto text-[11px] pb-0.5 scrollbar-none">
-                <span className="text-farm-200 shrink-0 font-bold text-[10px]">🛒 출하 상품:</span>
+              <div className="mt-2.5 pt-2 border-t border-white/25 flex items-center gap-1.5 overflow-x-auto text-xs pb-0.5 scrollbar-none">
+                <span className="text-emerald-100 shrink-0 font-extrabold text-xs whitespace-nowrap">🛒 출하 상품:</span>
                 {farmProfile.products.map((p, idx) => {
                   const isSel = (normalSelectedProduct?.name === p.name) || (!normalSelectedProduct && idx === 0);
                   const curStock = (p.stock_quantity !== undefined && p.stock_quantity !== null) ? Number(p.stock_quantity) : 999;
@@ -2646,14 +2991,14 @@
                         setNormalSelectedProduct(p);
                         setSelectedProduct(p);
                       }}
-                      className={`px-2 py-0.5 rounded-lg shrink-0 flex items-center gap-1 font-medium cursor-pointer transition-all ${
-                        isSoldOut ? 'bg-red-500/80 text-white cursor-not-allowed opacity-75' : isSel ? 'bg-yellow-400 text-slate-900 font-bold shadow-xs cursor-pointer' : 'bg-white/15 hover:bg-white/25 text-white cursor-pointer'
+                      className={`px-2.5 py-1 rounded-lg shrink-0 flex items-center gap-1 font-bold cursor-pointer transition-all whitespace-nowrap ${
+                        isSoldOut ? 'bg-red-600 text-white cursor-not-allowed opacity-85' : isSel ? 'bg-amber-300 text-slate-900 font-extrabold shadow-xs cursor-pointer' : 'bg-white/20 hover:bg-white/30 text-white cursor-pointer'
                       }`}
                       title={`${p.name} 선택하기`}
                     >
                       <b>{p.name}</b>
-                      <span className={isSel ? 'text-slate-900 font-mono font-bold' : 'text-yellow-300 font-mono font-bold'}>
-                        {isSoldOut ? `(품절 / ${Number(p.salePrice || p.price || 0).toLocaleString()}원)` : `(잔여 ${curStock.toLocaleString()}개 / ${Number(p.salePrice || p.price || 0).toLocaleString()}원)`}
+                      <span className={isSel ? 'text-slate-900 font-mono font-extrabold' : 'text-amber-200 font-mono font-bold'}>
+                        {isSoldOut ? `(품절 / ${Number(p.salePrice || p.price || 0).toLocaleString()}원)` : `(${curStock.toLocaleString()}개 / ${Number(p.salePrice || p.price || 0).toLocaleString()}원)`}
                       </span>
                     </span>
                   );
@@ -2674,7 +3019,7 @@
                   <div className="w-10 h-10 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-2 text-xl font-black shadow-inner">
                     ✓
                   </div>
-                  <span className="inline-block bg-emerald-100 text-emerald-800 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full mb-1">
+                  <span className="inline-block bg-emerald-100 text-emerald-800 text-xs font-extrabold px-2.5 py-0.5 rounded-full mb-1">
                     📊 대량 엑셀 주문 접수완료
                   </span>
                   <h3 className="text-base sm:text-lg font-black text-slate-900">
@@ -2698,14 +3043,14 @@
                       <div key={item.orderId || idx} className="py-2.5 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-bold text-slate-900">{rName}</span>
-                          <span className="text-slate-400">|</span>
-                          <span className="font-mono text-slate-600 text-[11px]">{rPhone}</span>
-                          <span className="text-slate-400">|</span>
+                          <span className="text-slate-600">|</span>
+                          <span className="font-mono text-slate-600 text-xs">{rPhone}</span>
+                          <span className="text-slate-600">|</span>
                           <span className="text-slate-800">{pName} ({qty}박스)</span>
-                          <span className="text-slate-400">|</span>
+                          <span className="text-slate-600">|</span>
                           <span className="font-mono font-black text-harvest-600">{Number(price).toLocaleString()}원</span>
                         </div>
-                        <span className="text-[10px] text-slate-400 font-mono">
+                        <span className="text-xs text-slate-600 font-mono">
                           {item.orderId}
                         </span>
                       </div>
@@ -2747,7 +3092,7 @@
                 <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-2 text-2xl font-black shadow-inner">
                   ✓
                 </div>
-                <span className="inline-block bg-emerald-100 text-emerald-800 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full mb-1">
+                <span className="inline-block bg-emerald-100 text-emerald-800 text-xs font-extrabold px-2.5 py-0.5 rounded-full mb-1">
                   {completedOrder.orderType === '사전예약' ? '🌱 수확 사전예약 접수완료' : '🎉 산지직송 주문 접수완료'}
                 </span>
                 <h3 className="text-lg font-black text-slate-900">
@@ -2762,7 +3107,7 @@
               <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200 text-xs space-y-2.5 font-medium">
                 <div className="flex items-center justify-between pb-2 border-b border-slate-200">
                   <span className="text-slate-500">주문번호</span>
-                  <span className="font-mono font-black text-slate-900 bg-white px-2 py-0.5 rounded border border-slate-200 text-[11px]">
+                  <span className="font-mono font-black text-slate-900 bg-white px-2 py-0.5 rounded border border-slate-200 text-xs">
                     {completedOrder.orderId || completedOrder.id}
                   </span>
                 </div>
@@ -2805,19 +3150,19 @@
                 )}
 
                 {/* 안내사항 */}
-                <div className="mt-3 p-3 bg-emerald-50/80 rounded-xl border border-emerald-200/70 text-[11px] text-emerald-900 space-y-1">
+                <div className="mt-3 p-3 bg-emerald-50/80 rounded-xl border border-emerald-200/70 text-xs text-emerald-900 space-y-1">
                   <p className="font-bold flex items-center gap-1 text-emerald-800">
                     <span>📢</span> 출하 및 배송 안내사항
                   </p>
-                  <p className="text-[10px] leading-relaxed text-emerald-800">
+                  <p className="text-xs leading-relaxed text-emerald-800">
                     • <b>{completedOrder.farmName || farmProfile?.farmName || '산지 농가'}</b>에서 정성껏 선별 및 포장하여 신선하게 발송합니다.
                   </p>
                   {completedOrder.estimatedShipDate && (
-                    <p className="text-[10px] leading-relaxed text-emerald-800 font-bold">
+                    <p className="text-xs leading-relaxed text-emerald-800 font-bold">
                       • 수확 예정일: {completedOrder.estimatedShipDate} 순차 출하 발송
                     </p>
                   )}
-                  <p className="text-[10px] leading-relaxed text-emerald-800">
+                  <p className="text-xs leading-relaxed text-emerald-800">
                     • 택배 송장 발급 시 알림톡/문자로 실시간 배송조회 링크가 자동 전송됩니다.
                   </p>
                 </div>
@@ -2828,17 +3173,20 @@
                 <button
                   type="button"
                   onClick={() => {
-                    const currentUrl = window.location.pathname + (window.location.search || '');
-                    window.location.href = currentUrl;
+                    resetNormalOrderForm();
+                    setCompletedOrder(null);
+                    setOrderMode('NORMAL');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
                   className="flex-1 py-3 px-3 bg-white hover:bg-slate-50 active:scale-98 border-2 border-slate-300 rounded-2xl font-bold text-xs text-slate-800 flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer"
-                  title="현재 농장 파라미터를 유지한 채 폼을 새로고침하여 재주문"
+                  title="새 주문 입력 상태로 초기화하여 다른 상품 추가 주문"
                 >
                   <span>🔄</span> 다른 상품 추가 주문하기
                 </button>
                 <button
                   type="button"
                   onClick={() => {
+                    resetNormalOrderForm();
                     setCompletedOrder(null);
                     setToastMessage('✅ 주문 정보 확인이 완료되었습니다.');
                   }}
@@ -2851,82 +3199,82 @@
             </div>
           )}
 
-          {/* 2. 고객 모드 5대 탭 스위처: [일반 주문] vs [간편 복사주문] vs [대량 주문] vs [배송 조회] vs [고객 문의] */}
-          <div className="mx-3 mt-3.5 bg-white p-1 rounded-2xl border border-slate-200 shadow-sm grid grid-cols-5 gap-0.5 text-center">
+          {/* 2. 고객 모드 5대 탭 스위처: [일반주문] vs [간편복사] vs [엑셀대량] vs [배송/조회] vs [1:1문의] */}
+          <div className="mx-3 mt-3 bg-white p-1 rounded-2xl border border-slate-200 shadow-sm grid grid-cols-5 gap-1 text-center">
             <button
               onClick={() => setOrderMode('NORMAL')}
-              className={`py-2 px-0.5 rounded-xl font-extrabold text-[10px] transition-all flex flex-col items-center justify-center gap-0.5 ${orderMode === 'NORMAL' ? 'bg-farm-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}`}
+              className={`py-2 px-0.5 rounded-xl font-extrabold text-xs leading-tight transition-all flex flex-col items-center justify-center gap-0.5 min-w-0 cursor-pointer ${orderMode === 'NORMAL' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-800 hover:bg-slate-100'}`}
             >
-              <span className="text-sm">📝</span>
-              <span>일반주문</span>
+              <span className="text-base leading-none">📝</span>
+              <span className="whitespace-nowrap">일반주문</span>
             </button>
             <button
               onClick={() => setOrderMode('UNSTRUCTURED')}
-              className={`py-2 px-0.5 rounded-xl font-extrabold text-[10px] transition-all flex flex-col items-center justify-center gap-0.5 ${orderMode === 'UNSTRUCTURED' ? 'bg-farm-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}`}
+              className={`py-2 px-0.5 rounded-xl font-extrabold text-xs leading-tight transition-all flex flex-col items-center justify-center gap-0.5 min-w-0 cursor-pointer ${orderMode === 'UNSTRUCTURED' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-800 hover:bg-slate-100'}`}
             >
-              <span className="text-sm">💬</span>
-              <span>간편복사</span>
+              <span className="text-base leading-none">💬</span>
+              <span className="whitespace-nowrap">간편복사</span>
             </button>
             <button
               onClick={() => setOrderMode('BULK')}
-              className={`py-2 px-0.5 rounded-xl font-extrabold text-[10px] transition-all flex flex-col items-center justify-center gap-0.5 ${orderMode === 'BULK' ? 'bg-farm-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}`}
+              className={`py-2 px-0.5 rounded-xl font-extrabold text-xs leading-tight transition-all flex flex-col items-center justify-center gap-0.5 min-w-0 cursor-pointer ${orderMode === 'BULK' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-800 hover:bg-slate-100'}`}
             >
-              <span className="text-sm">📊</span>
-              <span>엑셀대량</span>
+              <span className="text-base leading-none">📊</span>
+              <span className="whitespace-nowrap">엑셀대량</span>
             </button>
             <button
               onClick={() => setOrderMode('TRACKING')}
-              className={`py-2 px-0.5 rounded-xl font-extrabold text-[10px] transition-all flex flex-col items-center justify-center gap-0.5 ${orderMode === 'TRACKING' ? 'bg-purple-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}`}
+              className={`py-2 px-0.5 rounded-xl font-extrabold text-xs leading-tight transition-all flex flex-col items-center justify-center gap-0.5 min-w-0 cursor-pointer ${orderMode === 'TRACKING' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-800 hover:bg-slate-100'}`}
               title="배송/주문조회"
             >
-              <span className="text-sm">🚚</span>
-              <span>배송/조회</span>
+              <span className="text-base leading-none">🚚</span>
+              <span className="whitespace-nowrap">배송/조회</span>
             </button>
             <button
               onClick={() => setOrderMode('INQUIRY')}
-              className={`py-2 px-0.5 rounded-xl font-extrabold text-[10px] transition-all flex flex-col items-center justify-center gap-0.5 relative ${orderMode === 'INQUIRY' ? 'bg-harvest-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}`}
+              className={`py-2 px-0.5 rounded-xl font-extrabold text-xs leading-tight transition-all flex flex-col items-center justify-center gap-0.5 min-w-0 relative cursor-pointer ${orderMode === 'INQUIRY' ? 'bg-indigo-700 text-white shadow-sm' : 'text-slate-800 hover:bg-slate-100'}`}
             >
-              <span className="text-sm">💬</span>
-              <span>1:1문의</span>
+              <span className="text-base leading-none">💬</span>
+              <span className="whitespace-nowrap">1:1문의</span>
               {inquiries.filter(i => (i.reply || i.response)).length > 0 && (
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 absolute top-1 right-1 animate-pulse"></span>
+                <span className="w-2 h-2 rounded-full bg-emerald-400 absolute top-1 right-1 animate-pulse"></span>
               )}
             </button>
           </div>
 
-          {/* 수확 타임라인 */}
-          <div className="mx-3 mt-3 p-3 bg-white rounded-2xl shadow-sm border border-slate-100">
-            <h3 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">
+          {/* 수확 타임라인 (컴팩트 고대비) */}
+          <div className="mx-3 mt-2.5 px-3 py-2.5 bg-white rounded-2xl shadow-sm border border-slate-200">
+            <h3 className="text-xs font-extrabold text-slate-800 tracking-tight mb-2">
               🌾 2026 햇사과 수확 파이프라인
             </h3>
             <div className="grid grid-cols-4 gap-1 text-center">
-              <div className="flex flex-col items-center">
-                <div className="w-5 h-5 rounded-full bg-farm-500 text-white flex items-center justify-center font-bold text-[10px]">
+              <div className="flex flex-col items-center min-w-0">
+                <div className="w-6 h-6 rounded-full bg-emerald-700 text-white flex items-center justify-center font-extrabold text-xs">
                   ✓
                 </div>
-                <span className="text-[10px] font-bold text-slate-800 mt-1">예약접수</span>
-                <span className="text-[9px] text-farm-600 font-semibold">오늘</span>
+                <span className="text-xs font-extrabold text-slate-900 mt-1 whitespace-nowrap">예약접수</span>
+                <span className="text-xs text-emerald-800 font-bold whitespace-nowrap">오늘</span>
               </div>
-              <div className="flex flex-col items-center">
-                <div className="w-5 h-5 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center font-bold text-[10px]">
+              <div className="flex flex-col items-center min-w-0">
+                <div className="w-6 h-6 rounded-full bg-slate-200 text-slate-800 flex items-center justify-center font-extrabold text-xs">
                   2
                 </div>
-                <span className="text-[10px] font-medium text-slate-600 mt-1">스토리소식</span>
-                <span className="text-[9px] text-slate-400">D-30</span>
+                <span className="text-xs font-bold text-slate-800 mt-1 whitespace-nowrap">스토리소식</span>
+                <span className="text-xs text-slate-600 font-semibold whitespace-nowrap">D-30</span>
               </div>
-              <div className="flex flex-col items-center">
-                <div className="w-5 h-5 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center font-bold text-[10px]">
+              <div className="flex flex-col items-center min-w-0">
+                <div className="w-6 h-6 rounded-full bg-slate-200 text-slate-800 flex items-center justify-center font-extrabold text-xs">
                   3
                 </div>
-                <span className="text-[10px] font-medium text-slate-600 mt-1">주소재확인</span>
-                <span className="text-[9px] text-slate-400">D-7</span>
+                <span className="text-xs font-bold text-slate-800 mt-1 whitespace-nowrap">주소재확인</span>
+                <span className="text-xs text-slate-600 font-semibold whitespace-nowrap">D-7</span>
               </div>
-              <div className="flex flex-col items-center">
-                <div className="w-5 h-5 rounded-full bg-harvest-500 text-white flex items-center justify-center font-bold text-[10px]">
+              <div className="flex flex-col items-center min-w-0">
+                <div className="w-6 h-6 rounded-full bg-amber-600 text-white flex items-center justify-center font-extrabold text-xs">
                   🚚
                 </div>
-                <span className="text-[10px] font-bold text-harvest-600 mt-1">택배사발송</span>
-                <span className="text-[9px] text-harvest-600 font-semibold">11/10</span>
+                <span className="text-xs font-extrabold text-amber-900 mt-1 whitespace-nowrap">택배발송</span>
+                <span className="text-xs text-amber-800 font-bold whitespace-nowrap">11/10</span>
               </div>
             </div>
           </div>
@@ -2958,7 +3306,7 @@
                     <span>📦</span>
                     <span>출하 상품 선택 ({farmProfile?.farmName || '산지 농가'})</span>
                   </span>
-                  <span className="text-[10px] bg-farm-100 text-farm-800 px-2 py-0.5 rounded-full font-bold">
+                  <span className="text-xs bg-farm-100 text-farm-800 px-2 py-0.5 rounded-full font-bold">
                     산지 직송
                   </span>
                 </div>
@@ -3042,15 +3390,15 @@
                               <div>
                                 <div className="flex items-center gap-1.5 flex-wrap">
                                   <span className="font-bold text-slate-900 text-xs">{p.name}</span>
-                                  <span className="text-[10px] bg-white text-slate-600 border border-slate-200 px-1 py-0.2 rounded font-mono">
+                                  <span className="text-xs bg-white text-slate-600 border border-slate-200 px-1 py-0.2 rounded font-mono">
                                     {p.spec || '특품'}
                                   </span>
                                   {isSoldOut ? (
-                                    <span className="text-[10px] bg-rose-100 text-rose-700 font-extrabold px-1.5 py-0.2 rounded">
+                                    <span className="text-xs bg-rose-100 text-rose-700 font-extrabold px-1.5 py-0.2 rounded">
                                       🚫 [품절 (SOLDOUT)]
                                     </span>
                                   ) : (
-                                    <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.2 rounded">
+                                    <span className="text-xs bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.2 rounded">
                                       📦 [잔여 재고: {pStock.toLocaleString()}개]
                                     </span>
                                   )}
@@ -3072,7 +3420,7 @@
                                     const remain = Math.max(0, cap - res);
                                     const isSoldOut = res >= cap;
                                     return (
-                                      <span className={`text-[10px] px-1.5 py-0.2 rounded font-extrabold flex items-center gap-0.5 ${
+                                      <span className={`text-xs px-1.5 py-0.2 rounded font-extrabold flex items-center gap-0.5 ${
                                         isSoldOut ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-800'
                                       }`}>
                                         <span>🌱</span>
@@ -3082,7 +3430,7 @@
                                   })()}
                                 </div>
                                 <div className="flex items-center gap-2 mt-0.5">
-                                  <p className="text-[10px] text-slate-400">{p.variety || p.desc || '산지 직송 고당도 프리미엄'}</p>
+                                  <p className="text-xs text-slate-600">{p.variety || p.desc || '산지 직송 고당도 프리미엄'}</p>
                                   {(() => {
                                     const curFCode = (farmProfile?.merchantCode || farmProfile?.code || farmProfile?.farmCode || 'FARM-2026-224').toLowerCase();
                                     const matchPlt = plantings.find(plt => {
@@ -3094,7 +3442,7 @@
                                     });
                                     if (!matchPlt || !matchPlt.harvestDate) return null;
                                     return (
-                                      <span className="text-[9px] text-harvest-600 font-bold bg-orange-50 px-1 py-0.2 rounded">
+                                      <span className="text-xs text-harvest-600 font-bold bg-orange-50 px-1 py-0.2 rounded">
                                         📦 {matchPlt.harvestDate} 수확순차배송
                                       </span>
                                     );
@@ -3113,14 +3461,14 @@
                 )}
 
                 {/* 수량 조절기 & 결제 예정 금액 */}
-                <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+                <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="font-bold text-slate-700 text-xs">수량:</span>
+                    <span className="font-bold text-slate-800 text-[13.5px]">수량:</span>
                     <div className="flex items-center border border-slate-300 rounded-lg overflow-hidden bg-white">
                       <button
                         type="button"
                         onClick={() => setNormalQuantity(Math.max(1, normalQuantity - 1))}
-                        className="w-7 h-7 flex items-center justify-center bg-slate-50 hover:bg-slate-100 font-bold text-slate-600 cursor-pointer"
+                        className="w-7 h-7 flex items-center justify-center bg-slate-50 hover:bg-slate-100 font-bold text-slate-700 cursor-pointer"
                       >
                         -
                       </button>
@@ -3143,7 +3491,7 @@
                           }
                           setNormalQuantity(val);
                         }}
-                        className="w-12 text-center font-bold text-slate-800 text-xs font-mono border-0 focus:outline-none"
+                        className="w-12 text-center font-bold text-slate-900 text-sm font-mono border-0 focus:outline-none"
                       />
                       <span className="hidden">
                         {normalQuantity}
@@ -3159,17 +3507,17 @@
                           }
                           setNormalQuantity(normalQuantity + 1);
                         }}
-                        className="w-7 h-7 flex items-center justify-center bg-slate-50 hover:bg-slate-100 font-bold text-slate-600 cursor-pointer"
+                        className="w-7 h-7 flex items-center justify-center bg-slate-50 hover:bg-slate-100 font-bold text-slate-700 cursor-pointer"
                       >
                         +
                       </button>
                     </div>
-                    <span className="text-slate-500 font-bold text-xs">박스</span>
+                    <span className="text-slate-700 font-bold text-[13.5px]">박스</span>
                   </div>
 
                   <div className="text-right">
-                    <span className="text-[10px] text-slate-500 mr-1">결제 예정:</span>
-                    <span className="font-mono font-black text-harvest-600 text-sm">
+                    <span className="text-[13px] text-slate-600 font-semibold mr-1">결제 예정:</span>
+                    <span className="font-mono font-black text-emerald-700 text-base">
                       {(() => {
                         const prod = selectedProduct || normalSelectedProduct || (farmProfile?.products && farmProfile.products[0]);
                         const up = Number(prod?.salePrice || prod?.price || 42000);
@@ -3181,26 +3529,26 @@
               </div>
 
               {/* 1. 주문자(보내는 분) 카드 */}
-              <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-3">
-                <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                  <h4 className="font-black text-xs text-slate-900 flex items-center gap-1.5">
-                    <span className="w-4 h-4 rounded-full bg-farm-600 text-white text-[10px] flex items-center justify-center font-bold">1</span>
-                    <span>1. 주문자(보내는 분)</span>
+              <div className="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-200 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 min-w-0">
+                  <h4 className="font-black text-sm text-slate-900 flex items-center gap-1.5 min-w-0">
+                    <span className="w-5 h-5 rounded-full bg-emerald-700 text-white text-xs flex items-center justify-center font-bold shrink-0">1</span>
+                    <span className="truncate">1. 주문자(보내는 분)</span>
                   </h4>
                   <button
                     type="button"
                     onClick={handleLoadRecentDeliveryAddress}
-                    className="text-[11px] bg-slate-100 hover:bg-farm-50 text-slate-700 hover:text-farm-800 border border-slate-300 hover:border-farm-400 px-2.5 py-1 rounded-xl font-bold flex items-center gap-1 transition-all shadow-2xs active:scale-95 cursor-pointer"
+                    className="text-xs bg-slate-100 hover:bg-emerald-50 text-slate-800 hover:text-emerald-900 border border-slate-300 hover:border-emerald-400 px-2.5 py-1 rounded-xl font-bold flex items-center gap-1 transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
                     title="입력하신 휴대폰 번호로 이전 배송지 자동 완성"
                   >
                     <span>🔍</span> 최근 배송지 불러오기
                   </button>
                 </div>
 
-                <div className="space-y-2.5 text-xs">
+                <div className="space-y-2 text-[13.5px]">
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1 text-[11px]">
-                      주문자 성함 <span className="text-rose-500">*</span>
+                    <label className="block font-bold text-slate-800 mb-1 text-[13.5px]">
+                      주문자 성함 <span className="text-rose-600">*</span>
                     </label>
                     <input
                       type="text"
@@ -3214,98 +3562,110 @@
                         }
                       }}
                       placeholder="주문자 성함 입력"
-                      className="w-full p-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-farm-500 focus:outline-none text-xs"
+                      className="w-full py-2 px-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-600 focus:outline-none text-sm text-slate-900"
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1 text-[11px]">
-                      주문자 연락처 <span className="text-rose-500">*</span>
+                    <label className="block font-bold text-slate-800 mb-1 text-[13.5px]">
+                      주문자 연락처 <span className="text-rose-600">*</span>
                     </label>
                     <input
                       type="tel"
                       id="normal_sender_phone"
+                      maxLength="13"
                       value={normalSender.phone}
                       onChange={(e) => {
-                        const val = e.target.value;
+                        const val = formatOrderPhone(e.target.value);
                         setNormalSender(prev => ({ ...prev, phone: val }));
                         if (sameAsSender) {
                           setNormalReceiver(prev => ({ ...prev, phone: val }));
                         }
                       }}
                       placeholder="010-0000-0000"
-                      className="w-full p-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-farm-500 focus:outline-none font-mono text-xs"
+                      className="w-full py-2 px-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-600 focus:outline-none font-mono text-sm text-slate-900"
                     />
                   </div>
                 </div>
 
                 <div className="pt-2 border-t border-slate-100">
-                  <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-700 font-medium">
+                  <label className="flex items-center gap-2 cursor-pointer text-[13.5px] text-slate-800 font-bold">
                     <input
                       type="checkbox"
                       checked={sameAsSender}
                       onChange={(e) => handleSameAsSenderToggle(e.target.checked)}
-                      className="w-4 h-4 accent-farm-600 rounded cursor-pointer"
+                      className="w-4 h-4 accent-emerald-700 rounded cursor-pointer shrink-0"
                     />
-                    <span className="font-bold text-[11px]">주문자와 받는 분(수령인)이 같습니다</span>
+                    <span>주문자와 받는 분(수령인)이 같습니다</span>
                   </label>
                 </div>
               </div>
 
               {/* 2. 수령인(받는 분) 배송지 및 상품 선택 카드 */}
-              <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-3.5">
-                <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                  <h4 className="font-black text-xs text-slate-900 flex items-center gap-1.5">
-                    <span className="w-4 h-4 rounded-full bg-farm-600 text-white text-[10px] flex items-center justify-center font-bold">2</span>
-                    <span>2. 수령인(받는 분)</span>
+              <div className="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-200 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 min-w-0">
+                  <h4 className="font-black text-sm text-slate-900 flex items-center gap-1.5 min-w-0">
+                    <span className="w-5 h-5 rounded-full bg-emerald-700 text-white text-xs flex items-center justify-center font-bold shrink-0">2</span>
+                    <span className="truncate">2. 수령인(받는 분)</span>
                   </h4>
-                  <label className="flex items-center gap-1 cursor-pointer text-[11px] text-slate-600 font-bold">
+                  <label className="flex items-center gap-1.5 cursor-pointer text-[13px] text-slate-700 font-bold shrink-0 whitespace-nowrap">
                     <input
                       type="checkbox"
                       checked={sameAsSender}
                       onChange={(e) => handleSameAsSenderToggle(e.target.checked)}
-                      className="w-3.5 h-3.5 accent-farm-600 rounded cursor-pointer"
+                      className="w-4 h-4 accent-emerald-700 rounded cursor-pointer"
                     />
                     <span>주문자와 동일</span>
                   </label>
                 </div>
 
-                <div className="space-y-3 text-xs">
+                <div className="space-y-2.5 text-[13.5px]">
                   {/* 수령인 성함 */}
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1 text-[11px]">
-                      받는 분 성함 <span className="text-rose-500">*</span>
+                    <label className="block font-bold text-slate-800 mb-1 text-[13.5px]">
+                      받는 분 성함 <span className="text-rose-600">*</span>
                     </label>
                     <input
                       type="text"
+                      id="normal_receiver_name"
                       value={normalReceiver.name}
-                      onChange={(e) => setNormalReceiver({ ...normalReceiver, name: e.target.value })}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (sameAsSender && val !== normalSender.name) setSameAsSender(false);
+                        setNormalReceiver(prev => ({ ...prev, name: val }));
+                      }}
                       placeholder="수령인 성함"
-                      className="w-full p-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-farm-500 focus:outline-none text-xs"
+                      className="w-full py-2 px-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-600 focus:outline-none text-sm text-slate-900"
                     />
                   </div>
 
                   {/* 수령인 연락처 */}
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1 text-[11px]">
-                      받는 분 연락처 <span className="text-rose-500">*</span>
+                    <label className="block font-bold text-slate-800 mb-1 text-[13.5px]">
+                      받는 분 연락처 <span className="text-rose-600">*</span>
                     </label>
                     <input
                       type="tel"
+                      id="normal_receiver_phone"
+                      maxLength="13"
                       value={normalReceiver.phone}
-                      onChange={(e) => setNormalReceiver({ ...normalReceiver, phone: e.target.value })}
+                      onChange={(e) => {
+                        const val = formatOrderPhone(e.target.value);
+                        if (sameAsSender && val !== normalSender.phone) setSameAsSender(false);
+                        setNormalReceiver(prev => ({ ...prev, phone: val }));
+                      }}
                       placeholder="010-0000-0000"
-                      className="w-full p-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-farm-500 focus:outline-none font-mono text-xs"
+                      className="w-full py-2 px-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-600 focus:outline-none font-mono text-sm text-slate-900"
                     />
                   </div>
 
                   {/* 배송지 주소 (우편번호 + 기본주소 + 상세주소) */}
-                  <div className="space-y-2">
+                  <div className="space-y-1.5">
                     <div className="flex items-center justify-between mb-0.5">
-                      <label className="block font-bold text-slate-700 text-[11px]">
-                        배송지 주소 <span className="text-rose-500">*</span>
+                      <label className="block font-bold text-slate-800 text-[13.5px]">
+                        배송지 주소 <span className="text-rose-600">*</span>
                       </label>
                       {normalReceiver.roadAddress ? (
-                        <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">
+                        <span className="text-xs bg-emerald-50 text-emerald-900 border border-emerald-300 font-bold px-2 py-0.5 rounded-full">
                           ✓ 주소 확인됨
                         </span>
                       ) : null}
@@ -3320,12 +3680,12 @@
                         readOnly={true}
                         value={normalReceiver.zip || ''}
                         placeholder="우편번호"
-                        className="w-28 p-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-farm-500 focus:outline-none font-mono text-xs bg-slate-50 cursor-not-allowed text-slate-700 font-bold"
+                        className="w-28 py-2 px-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-600 focus:outline-none font-mono text-sm bg-slate-50 cursor-not-allowed text-slate-800 font-bold"
                       />
                       <button
                         type="button"
                         onClick={openAddressSearch}
-                        className="bg-slate-800 hover:bg-slate-900 active:scale-95 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs shrink-0 flex items-center gap-1 shadow-sm transition-all cursor-pointer"
+                        className="bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-bold px-3.5 py-2 rounded-xl text-[13px] shrink-0 whitespace-nowrap flex items-center gap-1 shadow-sm transition-all cursor-pointer"
                       >
                         <span>🔍</span>
                         <span>주소 검색</span>
@@ -3341,7 +3701,7 @@
                       onClick={openAddressSearch}
                       value={normalReceiver.roadAddress || ''}
                       placeholder="주소 검색 버튼 또는 여기를 클릭하세요"
-                      className="w-full p-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-farm-500 focus:outline-none text-xs bg-slate-50 cursor-pointer text-slate-900 placeholder-slate-400 font-medium"
+                      className="w-full py-2 px-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-600 focus:outline-none text-sm bg-slate-50 cursor-pointer text-slate-900 placeholder-slate-500 font-medium"
                     />
 
                     {/* 3. 상세주소 (직접 입력 가능) */}
@@ -3351,21 +3711,21 @@
                         name="orderDetailAddress"
                         type="text"
                         value={normalReceiver.detailAddress || ''}
-                        onChange={(e) => setNormalReceiver({ ...normalReceiver, detailAddress: e.target.value })}
+                        onChange={(e) => setNormalReceiver(prev => ({ ...prev, detailAddress: e.target.value }))}
                         placeholder="상세주소 (기와집, 황토집, 102동 405호 등)"
-                        className="w-full p-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-farm-500 focus:outline-none text-xs"
+                        className="w-full py-2 px-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-600 focus:outline-none text-sm text-slate-900"
                       />
                     </div>
                   </div>
 
                   {/* 배송 메모 */}
-                  <div className="space-y-2">
+                  <div className="space-y-1.5">
                     <div>
-                      <label className="block font-bold text-slate-700 mb-1 text-[11px]">배송 메모 선택</label>
+                      <label className="block font-bold text-slate-800 mb-1 text-[13.5px]">배송 메모 선택</label>
                       <select
                         value={normalReceiver.deliveryMemo}
-                        onChange={(e) => setNormalReceiver({ ...normalReceiver, deliveryMemo: e.target.value })}
-                        className="w-full p-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-farm-500 focus:outline-none bg-white text-xs"
+                        onChange={(e) => setNormalReceiver(prev => ({ ...prev, deliveryMemo: e.target.value }))}
+                        className="w-full py-2 px-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-600 focus:outline-none bg-white text-sm text-slate-900"
                       >
                         <option value="문 앞 보관">문 앞 보관</option>
                         <option value="부재 시 경비실 보관">부재 시 경비실 보관</option>
@@ -3379,23 +3739,23 @@
                         <input
                           type="text"
                           value={normalReceiver.customMemo}
-                          onChange={(e) => setNormalReceiver({ ...normalReceiver, customMemo: e.target.value })}
+                          onChange={(e) => setNormalReceiver(prev => ({ ...prev, customMemo: e.target.value }))}
                           placeholder="배송 요청사항을 입력하세요"
-                          className="w-full p-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-farm-500 focus:outline-none text-xs"
+                          className="w-full py-2 px-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-600 focus:outline-none text-sm text-slate-900"
                         />
                       </div>
                     )}
                   </div>
 
                   {/* 알림톡 수신 동의 */}
-                  <label className="flex items-start gap-2 cursor-pointer pt-2">
+                  <label className="flex items-start gap-2 cursor-pointer pt-1.5">
                     <input
                       type="checkbox"
                       checked={agreeTerms}
                       onChange={(e) => setAgreeTerms(e.target.checked)}
-                      className="w-4 h-4 accent-farm-600 rounded cursor-pointer mt-0.5 shrink-0"
+                      className="w-4 h-4 accent-emerald-700 rounded cursor-pointer mt-0.5 shrink-0"
                     />
-                    <span className="text-[11px] text-slate-600 font-medium leading-tight">
+                    <span className="text-[13px] text-slate-700 font-medium leading-snug">
                       개인정보 수집 및 주문·배송 상태 알림톡 수신에 동의합니다.
                     </span>
                   </label>
@@ -3419,7 +3779,7 @@
                         type="button"
                         onClick={handleDirectConfirmNormalOrder}
                         disabled={isSoldOut}
-                        className={`w-full mt-2 font-extrabold py-3.5 px-4 rounded-2xl text-xs sm:text-sm shadow-lg transition-all flex items-center justify-center gap-1.5 ${
+                        className={`w-full mt-2 font-extrabold py-3 px-4 rounded-2xl text-[15px] shadow-lg transition-all flex items-center justify-center gap-1.5 ${
                           isSoldOut
                             ? 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none'
                             : matchPlt
@@ -3466,7 +3826,7 @@
                           {farmProfile.farmName} 출하 상품
                         </span>
                       </div>
-                      <span className="text-[10px] bg-farm-600 text-white font-extrabold px-2 py-0.5 rounded-full">
+                      <span className="text-xs bg-farm-600 text-white font-extrabold px-2 py-0.5 rounded-full">
                         {selectedProduct ? `${selectedProduct.name} 기본 선택` : '상품 선택'}
                       </span>
                     </div>
@@ -3496,23 +3856,23 @@
                               }
                             }}
                             className={`p-2.5 rounded-xl border text-xs flex items-center justify-between cursor-pointer transition-all ${
-                              isSoldOut ? 'bg-slate-100 border-slate-200 opacity-60 cursor-not-allowed text-slate-400' : isSelected
+                              isSoldOut ? 'bg-slate-100 border-slate-200 opacity-60 cursor-not-allowed text-slate-600' : isSelected
                                 ? 'bg-white border-farm-500 shadow-xs ring-1 ring-farm-500 text-slate-900'
                                 : 'bg-white/60 border-slate-200 hover:bg-white text-slate-700'
                             }`}
                           >
                             <div className="flex items-center gap-2 truncate">
-                              <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold ${isSelected ? 'bg-farm-600 text-white' : 'border border-slate-300'}`}>
+                              <span className={`w-4 h-4 rounded-full flex items-center justify-center text-xs font-bold ${isSelected ? 'bg-farm-600 text-white' : 'border border-slate-300'}`}>
                                 {isSelected ? '✓' : ''}
                               </span>
                               <span className="font-bold truncate">{p.name}</span>
-                              <span className="text-[11px] text-slate-500 truncate">({p.spec || ''})</span>
+                              <span className="text-xs text-slate-500 truncate">({p.spec || ''})</span>
                               {isSoldOut ? (
-                                <span className="text-[9px] bg-rose-100 text-rose-700 font-extrabold px-1.5 py-0.2 rounded shrink-0">
+                                <span className="text-xs bg-rose-100 text-rose-700 font-extrabold px-1.5 py-0.2 rounded shrink-0">
                                   🚫 [품절]
                                 </span>
                               ) : (
-                                <span className="text-[9px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.2 rounded shrink-0">
+                                <span className="text-xs bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.2 rounded shrink-0">
                                   📦 [잔여: {curStock.toLocaleString()}개]
                                 </span>
                               )}
@@ -3625,12 +3985,12 @@
                             <h3 className="text-xs font-black text-blue-900">
                               총 {parsedData.multiple_orders.length}건의 배송지가 감지되어 {parsedData.multiple_orders.length}건의 개별 주문으로 자동 분할 정제되었습니다.
                             </h3>
-                            <p className="text-[11px] text-blue-700 mt-0.5">
+                            <p className="text-xs text-blue-700 mt-0.5">
                               아래 폼에는 1번째 건이 표시되며, [일괄 주문 확정] 시 {parsedData.multiple_orders.length}건의 개별 주문번호로 동시 접수됩니다.
                             </p>
                           </div>
                         </div>
-                        <span className="bg-blue-600 text-white text-[11px] font-extrabold px-2.5 py-1 rounded-full whitespace-nowrap">
+                        <span className="bg-blue-600 text-white text-xs font-extrabold px-2.5 py-1 rounded-full whitespace-nowrap">
                           {parsedData.multiple_orders.length}건 일괄 대기
                         </span>
                       </div>
@@ -3641,17 +4001,17 @@
                           <div key={subIdx} className="p-2.5 bg-white rounded-lg border border-blue-200 text-xs flex items-center justify-between shadow-2xs">
                             <div className="min-w-0 flex-1 mr-2">
                               <div className="flex items-center gap-1.5">
-                                <span className="bg-blue-100 text-blue-800 font-bold px-1.5 py-0.5 rounded text-[10px]">#{subIdx + 1}</span>
+                                <span className="bg-blue-100 text-blue-800 font-bold px-1.5 py-0.5 rounded text-xs">#{subIdx + 1}</span>
                                 <span className="font-bold text-slate-900">{subOrder.receiver_name}</span>
-                                <span className="text-slate-500 font-mono text-[11px]">({subOrder.receiver_phone})</span>
+                                <span className="text-slate-500 font-mono text-xs">({subOrder.receiver_phone})</span>
                               </div>
-                              <div className="text-slate-600 text-[11px] truncate mt-0.5">
+                              <div className="text-slate-600 text-xs truncate mt-0.5">
                                 📍 {subOrder.refined_road_address} {subOrder.refined_detail_address}
                               </div>
                             </div>
                             <div className="text-right shrink-0">
                               <span className="font-bold text-harvest-600">{subOrder.order_quantity}박스</span>
-                              <div className="text-[10px] text-slate-400 font-mono">{(subOrder.total_amount || 0).toLocaleString()}원</div>
+                              <div className="text-xs text-slate-600 font-mono">{(subOrder.total_amount || 0).toLocaleString()}원</div>
                             </div>
                           </div>
                         ))}
@@ -3689,7 +4049,7 @@
                     <div className="bg-white p-3 rounded-xl border border-farm-200">
                       <div className="flex items-center justify-between text-xs text-farm-700 font-semibold mb-1">
                         <span>🏛 행안부 도로명주소 & 5자리 우편번호</span>
-                        <span className="bg-farm-600 text-white text-[10px] px-1.5 py-0.5 rounded font-mono font-bold">
+                        <span className="bg-farm-600 text-white text-xs px-1.5 py-0.5 rounded font-mono font-bold">
                           {parsedData.zip_code}
                         </span>
                       </div>
@@ -3751,7 +4111,7 @@
                     <span>📦</span>
                     <span>대량 주문 기준 출하 상품 ({farmProfile?.farmName || '산지 농가'})</span>
                   </span>
-                  <span className="text-[10px] bg-farm-100 text-farm-800 px-2 py-0.5 rounded-full font-bold">
+                  <span className="text-xs bg-farm-100 text-farm-800 px-2 py-0.5 rounded-full font-bold">
                     일괄 적용 기준
                   </span>
                 </div>
@@ -3835,22 +4195,22 @@
                               <div>
                                 <div className="flex items-center gap-1.5">
                                   <span className="font-bold text-slate-900 text-xs">{p.name}</span>
-                                  <span className="text-[10px] bg-white text-slate-600 border border-slate-200 px-1 py-0.2 rounded font-mono">
+                                  <span className="text-xs bg-white text-slate-600 border border-slate-200 px-1 py-0.2 rounded font-mono">
                                     {p.spec || '특품'}
                                   </span>
                                   {isSoldOut ? (
-                                    <span className="text-[10px] bg-rose-100 text-rose-700 font-extrabold px-1.5 py-0.2 rounded">
+                                    <span className="text-xs bg-rose-100 text-rose-700 font-extrabold px-1.5 py-0.2 rounded">
                                       🚫 [품절 (SOLDOUT)]
                                     </span>
                                   ) : (
-                                    <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.2 rounded">
+                                    <span className="text-xs bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.2 rounded">
                                       📦 [잔여 재고: {pStock.toLocaleString()}개]
                                     </span>
                                   )}
                                   <span className="hidden">
                                   </span>
                                 </div>
-                                <p className="text-[10px] text-slate-400">{p.variety || p.desc || '산지 직송 고당도 프리미엄'}</p>
+                                <p className="text-xs text-slate-600">{p.variety || p.desc || '산지 직송 고당도 프리미엄'}</p>
                               </div>
                             </div>
                             <span className="font-mono font-black text-harvest-600 text-xs">
@@ -3863,7 +4223,7 @@
                   </div>
                 )}
                 
-                <p className="text-[11px] text-slate-400">
+                <p className="text-xs text-slate-600">
                   💡 엑셀 업로드 시 상품명이 공란이거나 파일에 지정되지 않은 경우, 위에서 선택된 기준 상품 및 단가가 일괄 적용됩니다.
                 </p>
               </div>
@@ -3899,10 +4259,10 @@
                     <p className="font-bold text-slate-800 text-xs">
                       {bulkFileName ? `선택된 파일: ${bulkFileName}` : '여기를 클릭하거나 엑셀(.xlsx, .csv) 파일을 끌어다 놓으세요'}
                     </p>
-                    <p className="text-[11px] text-slate-400 mt-1">
+                    <p className="text-xs text-slate-600 mt-1">
                       (수령인, 연락처, 주소, 상품명, 수량, 배송메모 열 포함)
                     </p>
-                    <p className="text-[10px] text-slate-400 mt-1 bg-slate-100/80 px-2.5 py-1 rounded-lg">
+                    <p className="text-xs text-slate-600 mt-1 bg-slate-100/80 px-2.5 py-1 rounded-lg">
                       💡 작성 예시: 김철수 | 010-1234-5678 | 충남 태안군 송암로 523 | 1층 | 32145 | 꿀사과 10kg | 1 | 문 앞 보관
                     </p>
                   </div>
@@ -3926,11 +4286,11 @@
                       <div className="flex items-center justify-between mb-3">
                         <h4 className="font-bold text-slate-800 text-xs flex items-center gap-1.5">
                           <span>📋 대량 배송지 인식 명단</span>
-                          <span className="bg-farm-100 text-farm-700 px-2 py-0.5 rounded-full font-extrabold text-[10px]">
+                          <span className="bg-farm-100 text-farm-700 px-2 py-0.5 rounded-full font-extrabold text-xs">
                             총 {bulkOrders.length}건 ({totalBulkBoxes}박스)
                           </span>
                         </h4>
-                        <span className="text-[11px] font-mono font-bold text-harvest-600">
+                        <span className="text-xs font-mono font-bold text-harvest-600">
                           합계: {totalBulkAmount.toLocaleString()}원
                         </span>
                       </div>
@@ -3941,7 +4301,7 @@
                           <p className="text-xs font-bold text-slate-600 mb-1">
                             업로드된 대량 배송지 명단이 없습니다.
                           </p>
-                          <p className="text-[11px] text-slate-400">
+                          <p className="text-xs text-slate-600">
                             상단에서 엑셀(.xlsx, .csv) 파일을 끌어다 놓거나 선택해주세요.
                           </p>
                         </div>
@@ -3953,8 +4313,8 @@
                                 <span className="font-extrabold text-slate-900">{item.receiver} ({item.phone})</span>
                                 <span className="font-bold text-farm-700 bg-farm-50 px-2 py-0.5 rounded">{item.product} x {item.qty}박스</span>
                               </div>
-                              <p className="text-slate-600 text-[11px] mt-1">{item.address} {item.detailAddress || ''} {item.zip ? `(${item.zip})` : ''}</p>
-                              {item.note && <p className="text-slate-400 text-[10px] mt-0.5">메모: {item.note}</p>}
+                              <p className="text-slate-600 text-xs mt-1">{item.address} {item.detailAddress || ''} {item.zip ? `(${item.zip})` : ''}</p>
+                              {item.note && <p className="text-slate-600 text-xs mt-0.5">메모: {item.note}</p>}
                             </div>
                           ))}
                         </div>
@@ -3979,7 +4339,7 @@
                           disabled={bulkOrders.length === 0}
                           className={`w-full font-extrabold py-3.5 px-4 rounded-xl text-sm transition-all flex items-center justify-center gap-2 ${
                             bulkOrders.length === 0
-                              ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
+                              ? 'bg-slate-200 text-slate-600 cursor-not-allowed shadow-none'
                               : 'bg-harvest-500 hover:bg-harvest-600 active:scale-[0.99] text-white shadow-md shadow-harvest-500/30 cursor-pointer'
                           }`}
                         >
@@ -3993,53 +4353,101 @@
             </div>
           )}
 
-          {/* 3-C. [모드 3] 🚚 [배송/주문조회] 전체 리스트 기본 노출 (읽기 전용 잠금 & 원클릭 실시간 배송추적) */}
+          {/* 3-C. [모드 3] 🚚 [배송/주문조회] 탭 분리 (배송/조회[미발송] vs 배송중/완료) */}
           {orderMode === 'TRACKING' && (() => {
             const currentFarmCode = (farmProfile?.merchantCode || farmProfile?.code || farmProfile?.farmCode || '').toLowerCase();
             
-            // 현재 접속 농가에 해당하는 주문 목록 필터링 (농가 코드가 없거나 일치하는 경우)
+            // 현재 접속 농가에 해당하는 주문 목록 (순수 filter, 원본 ordersList 비변형)
             const farmOrders = ordersList.filter(o => {
               if (!currentFarmCode) return true;
-              const oFarm = (o.farmCode || o.merchantCode || '').toLowerCase();
+              const oFarm = (o.farmCode || o.farm_code || o.merchantCode || '').toLowerCase();
               return !oFarm || oFarm === currentFarmCode;
             });
 
-            // 검색어(이름/연락처/주문번호) 실시간 필터링
+            // 단일 상태 판정 규칙(SSOT) 기반 2개 독립 탭 격리
+            const pendingOrdersAll = farmOrders.filter(isOrderReceived);
+            const shippedOrdersAll = farmOrders.filter(isShippedOrDelivered);
+
+            // 검색어(이름/연락처/주문번호/주소/송장번호) 실시간 필터링
             const queryClean = searchQuery.trim().toLowerCase();
             const phoneDigits = queryClean.replace(/[^0-9]/g, '');
 
-            const displayedOrders = farmOrders.filter(o => {
+            const matchesSearch = (o) => {
               if (!queryClean) return true;
               const oId = String(o.id || o.orderId || '').toLowerCase();
               const oReceiver = String(o.receiverName || o.receiver?.name || o.receiver || '').toLowerCase();
               const oSender = String(o.senderName || o.orderer?.name || o.orderer || '').toLowerCase();
               const oPhone = String(o.receiverPhone || o.receiver?.tel || o.phone || o.senderPhone || '').replace(/[^0-9]/g, '');
               const oRoad = String(o.address?.road || o.address || '').toLowerCase();
+              const oTrk = getValidTrackingNumber(o).toLowerCase();
+              const oTrkDigits = oTrk.replace(/[^0-9]/g, '');
 
               if (oId.includes(queryClean)) return true;
               if (oReceiver.includes(queryClean) || oSender.includes(queryClean)) return true;
-              if (phoneDigits && oPhone.includes(phoneDigits)) return true;
+              if (phoneDigits && (oPhone.includes(phoneDigits) || (oTrkDigits && oTrkDigits.includes(phoneDigits)))) return true;
               if (oRoad.includes(queryClean)) return true;
+              if (oTrk && oTrk.includes(queryClean)) return true;
               return false;
-            });
+            };
+
+            const pendingDisplayed = pendingOrdersAll.filter(matchesSearch);
+            const shippedDisplayed = shippedOrdersAll.filter(matchesSearch);
+            const displayedOrders = trackingSubTab === 'SHIPPED' ? shippedDisplayed : pendingDisplayed;
+            const otherTabCount = trackingSubTab === 'SHIPPED' ? pendingDisplayed.length : shippedDisplayed.length;
 
             return (
-              <div className="mx-4 mt-3 space-y-4">
-                {/* 상단 검색 및 현황 헤더 카드 */}
-                <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
-                  <div className="flex items-center justify-between mb-2">
-                    <h3 className="font-black text-slate-900 text-sm flex items-center gap-1.5">
-                      <span>🚚</span>
-                      <span>배송 및 주문 현황 조회</span>
+              <div className="mx-3 mt-2.5 space-y-2.5">
+                {/* 상단 검색 및 현황 헤더 카드 (컴팩트·고대비) */}
+                <div className="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-200 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <h3 className="font-black text-slate-900 text-[15px] flex items-center gap-1.5 min-w-0 truncate">
+                      <span className="shrink-0">🚚</span>
+                      <span className="truncate">배송 및 주문 현황 조회</span>
                     </h3>
-                    <span className="text-[10px] bg-purple-100 text-purple-700 font-bold px-2 py-0.5 rounded-full border border-purple-200">
-                      실시간 연동 (조회 전용)
+                    <span className="text-xs bg-emerald-50 text-emerald-900 font-extrabold px-2.5 py-0.5 rounded-full border border-emerald-300 shrink-0 whitespace-nowrap">
+                      실시간 연동
                     </span>
                   </div>
 
-                  <p className="text-xs text-slate-500 mb-3 leading-relaxed">
-                    접수된 주문 내역과 실시간 배송 진행 현황을 확인하실 수 있습니다.
-                  </p>
+                  {/* 2단 독립 서브탭 스위처: [배송/조회(미발송)] vs [배송중/완료] */}
+                  <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200">
+                    <button
+                      type="button"
+                      onClick={() => setTrackingSubTab('PENDING')}
+                      className={`py-2 px-2 rounded-lg text-[13px] font-extrabold transition-all flex items-center justify-center gap-1.5 min-w-0 cursor-pointer ${
+                        trackingSubTab === 'PENDING'
+                          ? 'bg-emerald-700 text-white shadow-xs'
+                          : 'bg-white/60 text-slate-800 hover:bg-white'
+                      }`}
+                    >
+                      <span className="whitespace-nowrap">📦 배송/조회</span>
+                      <span className={`text-xs px-2 py-0.5 rounded-full font-mono font-black shrink-0 ${
+                        trackingSubTab === 'PENDING'
+                          ? 'bg-white text-emerald-900'
+                          : 'bg-slate-200 text-slate-800'
+                      }`}>
+                        {pendingDisplayed.length}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTrackingSubTab('SHIPPED')}
+                      className={`py-2 px-2 rounded-lg text-[13px] font-extrabold transition-all flex items-center justify-center gap-1.5 min-w-0 cursor-pointer ${
+                        trackingSubTab === 'SHIPPED'
+                          ? 'bg-emerald-700 text-white shadow-xs'
+                          : 'bg-white/60 text-slate-800 hover:bg-white'
+                      }`}
+                    >
+                      <span className="whitespace-nowrap">🚚 배송중/완료</span>
+                      <span className={`text-xs px-2 py-0.5 rounded-full font-mono font-black shrink-0 ${
+                        trackingSubTab === 'SHIPPED'
+                          ? 'bg-white text-emerald-900'
+                          : 'bg-slate-200 text-slate-800'
+                      }`}>
+                        {shippedDisplayed.length}
+                      </span>
+                    </button>
+                  </div>
 
                   {/* 실시간 검색창 */}
                   <div className="relative">
@@ -4047,45 +4455,74 @@
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="받는 분 성명, 연락처, 주문번호(ORD-...) 검색..."
-                      className="w-full p-3 pr-10 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-purple-500 focus:outline-none font-medium bg-slate-50/50"
+                      placeholder="받는 분 성명, 연락처, 주문번호(ORD-...), 송장번호 검색..."
+                      className="w-full py-2.5 pl-3.5 pr-9 text-sm text-slate-900 placeholder:text-slate-500 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600 focus:outline-none font-medium bg-slate-50"
                     />
                     {searchQuery ? (
                       <button
                         type="button"
                         onClick={() => setSearchQuery('')}
-                        className="absolute right-3 top-3 text-slate-400 hover:text-slate-600 font-bold text-xs"
+                        className="absolute right-3 top-2.5 text-slate-600 hover:text-slate-900 font-extrabold text-sm cursor-pointer"
+                        title="검색어 지우기"
                       >
                         ✕
                       </button>
                     ) : (
-                      <span className="absolute right-3.5 top-3 text-slate-400 text-xs">🔍</span>
+                      <span className="absolute right-3 top-2.5 text-slate-600 text-sm">🔍</span>
                     )}
                   </div>
 
                   {/* 요약 카운트 안내 바 */}
-                  <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                    <span className="text-slate-600 font-bold">
-                      총 <b className="text-purple-600 font-mono text-sm">{displayedOrders.length}</b>건의 주문이 접수/배송 중입니다
+                  <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between gap-2 flex-wrap text-[13px]">
+                    <span className="text-slate-800 font-extrabold">
+                      {trackingSubTab === 'SHIPPED' ? (
+                        <>배송중·완료 주문 <b className="text-emerald-800 font-mono text-[15px]">{shippedDisplayed.length}</b>건</>
+                      ) : (
+                        <>미발송·출하 대기 <b className="text-emerald-800 font-mono text-[15px]">{pendingDisplayed.length}</b>건</>
+                      )}
                     </span>
-                    {searchQuery && (
-                      <span className="text-[11px] text-slate-400">
-                        (전체 {farmOrders.length}건 중 필터링됨)
+                    {searchQuery ? (
+                      <span className="text-xs text-slate-700 font-semibold">
+                        ({trackingSubTab === 'SHIPPED' ? `전체 배송중/완료 ${shippedOrdersAll.length}건` : `전체 미발송 ${pendingOrdersAll.length}건`} 중 검색)
+                      </span>
+                    ) : (
+                      <span className="text-xs text-slate-700 font-mono font-bold">
+                        전체 {farmOrders.length}건 (대기 {pendingOrdersAll.length} · 배송 {shippedOrdersAll.length})
                       </span>
                     )}
                   </div>
                 </div>
 
-                {/* 주문 카드 목록 (읽기 전용 잠금) */}
-                <div className="space-y-3">
+                {/* 하단 슬림 주문 카드 목록 (읽기 전용 잠금) */}
+                <div className="space-y-2">
                   {displayedOrders.length === 0 ? (
-                    <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center space-y-2">
-                      <span className="text-3xl block">📦</span>
-                      <p className="font-bold text-slate-800 text-sm">
-                        {searchQuery ? '검색 조건과 일치하는 주문이 없습니다.' : '현재 접수된 주문 내역이 없습니다.'}
+                    <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center space-y-2">
+                      <span className="text-2xl block">{trackingSubTab === 'SHIPPED' ? '🚚' : '📦'}</span>
+                      <p className="font-extrabold text-slate-900 text-sm">
+                        {searchQuery
+                          ? `${trackingSubTab === 'SHIPPED' ? '[배송중/완료]' : '[배송/조회]'} 탭에 검색 조건과 일치하는 주문이 없습니다.`
+                          : (trackingSubTab === 'SHIPPED'
+                              ? '현재 배송중이거나 배송 완료된 주문이 없습니다.'
+                              : '현재 미발송·출하 대기 중인 주문이 없습니다.')}
                       </p>
-                      <p className="text-xs text-slate-400">
-                        {searchQuery ? '성명 또는 전화번호 뒷자리를 다시 한 번 확인해주세요.' : '새로운 주문을 등록하시면 실시간으로 이곳에 표시됩니다.'}
+                      <p className="text-[13px] text-slate-700 font-medium">
+                        {otherTabCount > 0 ? (
+                          <span>
+                            {trackingSubTab === 'SHIPPED' ? '미발송 주문' : '송장이 등록된 배송중/완료 주문'} {otherTabCount}건은{' '}
+                            <button
+                              type="button"
+                              onClick={() => setTrackingSubTab(trackingSubTab === 'SHIPPED' ? 'PENDING' : 'SHIPPED')}
+                              className="text-indigo-700 font-extrabold underline cursor-pointer hover:text-indigo-900"
+                            >
+                              {trackingSubTab === 'SHIPPED'
+                                ? `[📦 배송/조회 (${pendingDisplayed.length}건)]`
+                                : `[🚚 배송중/완료 (${shippedDisplayed.length}건)]`}
+                            </button>{' '}
+                            탭에서 확인하실 수 있습니다.
+                          </span>
+                        ) : (
+                          searchQuery ? '성명 또는 전화번호 뒷자리를 다시 한 번 확인해주세요.' : '새로운 주문을 등록하시면 실시간으로 이곳에 표시됩니다.'
+                        )}
                       </p>
                     </div>
                   ) : (
@@ -4102,49 +4539,48 @@
                       const rawQty = Number(order.quantity) || Number(order.product?.qty) || 1;
                       const orderPrice = Number(order.price) || Number(order.product?.price) || Number(order.amount) || 0;
                       const createdAtStr = (order.createdAt || '').slice(0, 16).replace('T', ' ');
-                      const shippingStatus = order.shippingStatus || (order.status?.shipping === 'DELIVERED' ? '배송완료' : (order.status?.shipping === 'SHIPPED' ? '배송중' : '준비중'));
                       const courier = order.carrier || order.courier || 'CJ대한통운';
-                      const trackingNo = order.tracking || order.invoiceNum || order.invoiceNumber || '';
-                      const isDelivered = shippingStatus === '배송완료';
-                      const isShipped = shippingStatus === '배송중' || shippingStatus === '배송출발';
+                      const trackingNo = getValidTrackingNumber(order);
+                      const isDelivered = isDeliveryCompleted(order);
+                      const isShipped = isShippingInProgress(order);
 
                       return (
                         <div
                           key={orderId || idx}
-                          className="bg-white p-4.5 rounded-2xl shadow-xs border border-slate-200/90 hover:border-purple-200 transition-all space-y-3"
+                          className="bg-white p-3 rounded-2xl shadow-xs border border-slate-200 hover:border-emerald-400 transition-all space-y-1.5"
                         >
-                          {/* 상단: 주문번호 & 배송 상태 뱃지 */}
-                          <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 text-xs">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="font-mono font-black text-slate-800 bg-slate-100 px-2 py-0.5 rounded text-[11px]">
+                          {/* 1줄: 주문번호 · 접수일시 | 배송 상태 배지 */}
+                          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80 min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                              <span className="font-mono font-extrabold text-slate-900 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded text-xs">
                                 {orderId}
                               </span>
                               {order.orderType === '사전예약' && (
-                                <span className="bg-emerald-100 text-emerald-800 font-extrabold text-[10px] px-1.5 py-0.2 rounded-full border border-emerald-300 flex items-center gap-0.5">
+                                <span className="bg-emerald-50 text-emerald-900 font-extrabold text-xs px-2 py-0.5 rounded-full border border-emerald-300 flex items-center gap-0.5 whitespace-nowrap">
                                   <span>🌱</span>
                                   <span>사전예약</span>
                                 </span>
                               )}
                               {createdAtStr && (
-                                <span className="text-[10px] text-slate-400 font-mono">
+                                <span className="text-xs text-slate-700 font-mono font-semibold whitespace-nowrap">
                                   {createdAtStr}
                                 </span>
                               )}
                             </div>
 
-                            <div>
+                            <div className="shrink-0">
                               {isDelivered ? (
-                                <span className="bg-emerald-100 text-emerald-800 font-black text-[11px] px-2.5 py-0.5 rounded-full flex items-center gap-1 shadow-2xs">
+                                <span className="bg-emerald-50 text-emerald-900 border border-emerald-300 font-extrabold text-xs px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 whitespace-nowrap">
                                   <span>✓</span>
                                   <span>배송완료</span>
                                 </span>
                               ) : isShipped ? (
-                                <span className="bg-blue-600 text-white font-black text-[11px] px-2.5 py-0.5 rounded-full flex items-center gap-1 shadow-xs animate-pulse">
+                                <span className="bg-indigo-700 text-white font-extrabold text-xs px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 shadow-2xs whitespace-nowrap">
                                   <span>🚚</span>
                                   <span>배송중</span>
                                 </span>
                               ) : (
-                                <span className="bg-amber-100 text-amber-800 font-bold text-[11px] px-2 py-0.5 rounded-full flex items-center gap-1">
+                                <span className="bg-amber-50 text-amber-900 border border-amber-300 font-extrabold text-xs px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 whitespace-nowrap">
                                   <span>⏳</span>
                                   <span>배송준비중</span>
                                 </span>
@@ -4152,109 +4588,124 @@
                             </div>
                           </div>
 
-                          {/* 상품 및 금액 정보 */}
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-black text-slate-900 text-sm">
+                          {/* 2줄: 핵심 주문정보 (상품명 · 수량 · 금액 / 받는 분 · 연락처) */}
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex items-baseline justify-between gap-2 min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                                <span className="font-extrabold text-slate-900 text-[15px] leading-snug break-words">
                                   {rawProdName}
                                 </span>
-                                <span className="text-farm-700 font-black text-xs font-mono bg-farm-50 px-1.5 py-0.2 rounded border border-farm-200">
+                                <span className="text-emerald-900 font-extrabold text-xs font-mono bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-300 whitespace-nowrap shrink-0">
                                   {rawQty}박스
                                 </span>
                               </div>
-                              <p className="text-[11px] text-slate-500 mt-0.5 font-medium">
-                                받는 분: <b className="text-slate-800">{receiverName}</b> ({receiverPhone})
-                                {senderName && senderName !== receiverName && (
-                                  <span className="text-slate-400 ml-1">· 주문자: {senderName}</span>
-                                )}
-                              </p>
-                              {order.estimatedShipDate && (
-                                <p className="text-[10px] text-emerald-700 font-extrabold mt-0.5 flex items-center gap-1">
-                                  <span>📦</span>
-                                  <span>수확 출하예정일: {order.estimatedShipDate} 순차 발송</span>
-                                </p>
+                              {orderPrice > 0 && (
+                                <span className="font-mono font-black text-slate-900 text-[15px] shrink-0 whitespace-nowrap">
+                                  {orderPrice.toLocaleString()}원
+                                </span>
                               )}
                             </div>
 
-                            {orderPrice > 0 && (
-                              <span className="font-mono font-black text-slate-900 text-sm shrink-0">
-                                {orderPrice.toLocaleString()}원
+                            <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-sm text-slate-800 leading-snug">
+                              <span>
+                                받는 분 <b className="font-extrabold text-slate-900">{receiverName}</b>
                               </span>
+                              <span className="font-mono font-bold text-slate-800">{receiverPhone}</span>
+                              {senderName && senderName !== receiverName && (
+                                <span className="text-[13px] text-slate-700 font-semibold">· 주문 {senderName}</span>
+                              )}
+                            </div>
+
+                            {order.estimatedShipDate && (
+                              <p className="text-xs text-emerald-900 font-extrabold flex items-center gap-1">
+                                <span>📦</span>
+                                <span>수확 출하예정일: {order.estimatedShipDate} 순차 발송</span>
+                              </p>
                             )}
                           </div>
 
-                          {/* 배송지 주소 */}
-                          <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-[11px] text-slate-600 space-y-0.5">
-                            <div className="flex items-center gap-1 text-slate-700 font-medium">
-                              <span className="shrink-0 text-slate-400">📍 배송지:</span>
-                              <span className="truncate" title={fullAddress}>
-                                {zipCode && <b className="font-mono text-slate-500 mr-1">[{zipCode}]</b>}
+                          {/* 3줄: 슬림 배송지·메모 + 인라인 택배/배송조회/문의 액션 바 */}
+                          <div className="bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200/80 text-[13px] text-slate-800 leading-snug space-y-0.5">
+                            <div className="flex items-start gap-1 font-semibold min-w-0">
+                              <span className="shrink-0">📍</span>
+                              <span className="break-words min-w-0" title={fullAddress}>
+                                {zipCode && <b className="font-mono text-slate-700 mr-1">[{zipCode}]</b>}
                                 {fullAddress}
                               </span>
                             </div>
                             {order.memo && order.memo !== '요청사항 없음' && (
-                              <p className="text-slate-400 text-[10px] pl-4 truncate" title={order.memo}>
+                              <p className="text-xs text-slate-700 font-medium pl-5 break-words" title={order.memo}>
                                 요청: {order.memo}
                               </p>
                             )}
                           </div>
 
-                          {/* 실시간 택배 배송조회 영역 (송장번호 연동 시 노출) */}
                           {trackingNo ? (
-                            <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="text-blue-800 font-black flex items-center gap-1">
+                            <div className="bg-indigo-50 border border-indigo-200 rounded-xl px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                                <span className="text-indigo-900 font-extrabold text-[13px] flex items-center gap-1 whitespace-nowrap">
                                   <span>📦</span>
                                   <span>{courier}</span>
                                 </span>
-                                <span className="font-mono font-black text-blue-900 bg-white px-2 py-0.5 rounded border border-blue-200 shadow-2xs">
+                                <span className="font-mono font-extrabold text-indigo-950 bg-white px-2 py-0.5 rounded border border-indigo-200 text-[13px]">
                                   {trackingNo}
                                 </span>
                               </div>
 
-                              <a
-                                href={getTrackingUrl(courier, trackingNo)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="bg-blue-600 hover:bg-blue-700 text-white font-black px-3 py-1.5 rounded-lg text-[11px] transition-all shadow-xs flex items-center gap-1 hover:scale-102 active:scale-95 shrink-0"
-                                title={`${courier} 공식 화물추적 페이지로 이동`}
-                              >
-                                <span>🔍</span>
-                                <span>실시간 배송조회 ➔</span>
-                              </a>
+                              <div className="flex items-center gap-1.5 ml-auto shrink-0">
+                                <a
+                                  href={getTrackingUrl(courier, trackingNo)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="bg-indigo-700 hover:bg-indigo-800 text-white font-extrabold px-2.5 py-1.5 rounded-lg text-xs transition-all shadow-2xs inline-flex items-center gap-1 active:scale-95 whitespace-nowrap"
+                                  title={`${courier} 공식 화물추적 페이지로 이동`}
+                                >
+                                  <span>🔍</span>
+                                  <span>배송조회 ➔</span>
+                                </a>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setInquiryForm(prev => ({
+                                      ...prev,
+                                      orderId: orderId,
+                                      customerName: senderName || receiverName || prev.customerName,
+                                      customerPhone: receiverPhone !== '-' ? receiverPhone : prev.customerPhone
+                                    }));
+                                    setOrderMode('INQUIRY');
+                                  }}
+                                  className="bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 font-bold px-2.5 py-1.5 rounded-lg text-xs transition-all inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                                  title="이 주문에 대해 1:1 문의 남기기"
+                                >
+                                  <span>💬</span>
+                                  <span>문의</span>
+                                </button>
+                              </div>
                             </div>
                           ) : (
-                            <div className="bg-slate-50 border border-slate-200/60 rounded-xl p-2.5 flex items-center justify-between text-xs text-slate-500">
-                              <span className="flex items-center gap-1 text-[11px]">
+                            <div className="bg-amber-50 border border-amber-300 rounded-xl px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2">
+                              <span className="flex items-center gap-1 text-xs font-extrabold text-amber-900">
                                 <span>⏳</span>
-                                <span>산지 수확 및 상품 포장 중 (송장 발급 대기)</span>
+                                <span>산지 포장 중 · 송장 발급 대기</span>
                               </span>
-                              <span className="text-[10px] text-slate-400 font-medium">
-                                발송 즉시 송장번호 안내
-                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setInquiryForm(prev => ({
+                                    ...prev,
+                                    orderId: orderId,
+                                    customerName: senderName || receiverName || prev.customerName,
+                                    customerPhone: receiverPhone !== '-' ? receiverPhone : prev.customerPhone
+                                  }));
+                                  setOrderMode('INQUIRY');
+                                }}
+                                className="bg-white hover:bg-amber-100/60 text-slate-800 border border-amber-300 font-bold px-2.5 py-1 rounded-lg text-xs transition-all inline-flex items-center gap-1 ml-auto whitespace-nowrap cursor-pointer"
+                              >
+                                <span>💬</span>
+                                <span>1:1 문의</span>
+                              </button>
                             </div>
                           )}
-
-                          {/* 하단 1:1 문의 남기기 링크 */}
-                          <div className="pt-1 flex justify-end">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setInquiryForm(prev => ({
-                                  ...prev,
-                                  orderId: orderId,
-                                  customerName: senderName || receiverName || prev.customerName,
-                                  customerPhone: receiverPhone !== '-' ? receiverPhone : prev.customerPhone
-                                }));
-                                setOrderMode('INQUIRY');
-                              }}
-                              className="text-[11px] text-slate-500 hover:text-slate-800 font-bold transition-all flex items-center gap-1 py-1"
-                            >
-                              <span>💬</span>
-                              <span>이 주문에 대해 1:1 문의 남기기</span>
-                            </button>
-                          </div>
                         </div>
                       );
                     })
@@ -4287,27 +4738,27 @@
               <div className="mx-4 mt-3 space-y-4">
                 {/* 1. 인증된 고객 세션 알림 배너 */}
                 {detectedSession ? (
-                  <div className="bg-gradient-to-r from-purple-50 to-indigo-50 border border-purple-200/80 rounded-2xl p-3.5 flex items-center justify-between shadow-sm animate-fadeIn">
+                  <div className="bg-gradient-to-r from-purple-50 to-indigo-50 border border-indigo-200/80 rounded-2xl p-3.5 flex items-center justify-between shadow-sm animate-fadeIn">
                     <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center font-bold text-base shadow-sm">
+                      <div className="w-9 h-9 rounded-xl bg-indigo-700 text-white flex items-center justify-center font-bold text-base shadow-sm">
                         📦
                       </div>
                       <div>
                         <div className="flex items-center gap-1.5 flex-wrap">
                           {detectedSession.orderId && (
-                            <span className="font-mono font-black text-purple-700 bg-purple-100/80 px-2 py-0.5 rounded text-[11px] border border-purple-200">
+                            <span className="font-mono font-black text-indigo-800 bg-indigo-50/80 px-2 py-0.5 rounded text-xs border border-indigo-200">
                               [{detectedSession.orderId}]
                             </span>
                           )}
                           <span className="font-extrabold text-slate-800 text-xs">
                             {detectedSession.customerName || '고객'}
                             {detectedSession.customerPhone && (
-                              <span className="font-mono text-[11px] text-slate-600 font-medium">({detectedSession.customerPhone})</span>
+                              <span className="font-mono text-xs text-slate-600 font-medium">({detectedSession.customerPhone})</span>
                             )}
                           </span>
                           <span className="text-xs font-bold text-slate-700">고객님의 주문건에 대한 문의입니다.</span>
                         </div>
-                        <p className="text-[11px] text-purple-700 font-medium mt-0.5">
+                        <p className="text-xs text-indigo-800 font-medium mt-0.5">
                           ✓ 주문 세션이 자동 인증되어 유형과 내용만 작성하시면 즉시 접수됩니다.
                         </p>
                       </div>
@@ -4315,7 +4766,7 @@
                     <button
                       type="button"
                       onClick={handleResetSession}
-                      className="text-[11px] font-bold text-slate-400 hover:text-slate-700 hover:underline px-2 py-1 transition-colors whitespace-nowrap cursor-pointer"
+                      className="text-xs font-bold text-slate-600 hover:text-slate-700 hover:underline px-2 py-1 transition-colors whitespace-nowrap cursor-pointer"
                       title="다른 정보로 입력하기"
                     >
                       다른 주문으로 문의
@@ -4330,7 +4781,7 @@
                     <button
                       type="button"
                       onClick={() => setOrderMode('TRACKING')}
-                      className="text-[11px] font-bold text-harvest-600 hover:text-harvest-700 underline whitespace-nowrap cursor-pointer"
+                      className="text-xs font-bold text-harvest-600 hover:text-harvest-700 underline whitespace-nowrap cursor-pointer"
                     >
                       배송조회 이동
                     </button>
@@ -4343,7 +4794,7 @@
                     <h3 className="font-black text-slate-900 text-sm flex items-center gap-1.5">
                       <span>✍️</span> 1:1 고객 문의 작성
                     </h3>
-                    <span className="text-[10px] bg-harvest-50 text-harvest-700 font-bold px-2 py-0.5 rounded border border-harvest-200">
+                    <span className="text-xs bg-harvest-50 text-harvest-700 font-bold px-2 py-0.5 rounded border border-harvest-200">
                       실시간 관리자 연동
                     </span>
                   </div>
@@ -4451,14 +4902,14 @@
                       <span>📑</span> {detectedSession ? `${detectedSession.customerName} 고객님의 문의 내역` : '등록된 문의 및 답변 현황'} ({myInquiries.length}건)
                     </h4>
                     {detectedSession && (
-                      <span className="text-[10px] text-purple-600 font-bold bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
+                      <span className="text-xs text-indigo-700 font-bold bg-purple-50 px-2 py-0.5 rounded border border-indigo-200">
                         개인화 조회중
                       </span>
                     )}
                   </div>
 
                   {myInquiries.length === 0 ? (
-                    <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center text-xs text-slate-400">
+                    <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center text-xs text-slate-600">
                       등록된 문의 내역이 없습니다.
                     </div>
                   ) : (
@@ -4472,14 +4923,14 @@
                         <div key={inq.id} className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2 text-xs">
                           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                             <div className="flex items-center gap-1.5">
-                              <span className="font-mono font-bold text-[10px] text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">
+                              <span className="font-mono font-bold text-xs text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">
                                 {inq.id}
                               </span>
-                              <span className="font-bold text-harvest-700 bg-harvest-50 px-1.5 py-0.5 rounded text-[10px]">
+                              <span className="font-bold text-harvest-700 bg-harvest-50 px-1.5 py-0.5 rounded text-xs">
                                 {inq.type || inq.category}
                               </span>
                               {inq.orderId && (
-                                <span className="font-mono text-[10px] text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded font-bold">
+                                <span className="font-mono text-xs text-indigo-700 bg-purple-50 px-1.5 py-0.5 rounded font-bold">
                                   {inq.orderId}
                                 </span>
                               )}
@@ -4487,15 +4938,15 @@
 
                             <div>
                               {isAnswered ? (
-                                <span className="bg-emerald-100 text-emerald-800 font-extrabold text-[10px] px-2 py-0.5 rounded-full">
+                                <span className="bg-emerald-100 text-emerald-800 font-extrabold text-xs px-2 py-0.5 rounded-full">
                                   ✓ 답변완료
                                 </span>
                               ) : isInProgress ? (
-                                <span className="bg-blue-100 text-blue-800 font-extrabold text-[10px] px-2 py-0.5 rounded-full">
+                                <span className="bg-blue-100 text-blue-800 font-extrabold text-xs px-2 py-0.5 rounded-full">
                                   🔄 확인중
                                 </span>
                               ) : (
-                                <span className="bg-amber-100 text-amber-800 font-extrabold text-[10px] px-2 py-0.5 rounded-full animate-pulse">
+                                <span className="bg-amber-100 text-amber-800 font-extrabold text-xs px-2 py-0.5 rounded-full animate-pulse">
                                   ⏳ 접수대기
                                 </span>
                               )}
@@ -4507,7 +4958,7 @@
                               <h5 className="font-black text-slate-900 text-xs">
                                 {inq.title}
                               </h5>
-                              <span className="text-[10px] text-slate-400 font-mono">
+                              <span className="text-xs text-slate-600 font-mono">
                                 {inq.createdAt}
                               </span>
                             </div>
@@ -4520,11 +4971,11 @@
                           {answerText && (
                             <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-xl space-y-1 animate-fadeIn mt-2">
                               <div className="flex items-center justify-between">
-                                <span className="font-extrabold text-emerald-900 text-[11px] flex items-center gap-1">
+                                <span className="font-extrabold text-emerald-900 text-xs flex items-center gap-1">
                                   <span>🛡️</span> 관리자 공식 답변
                                 </span>
                                 {answerDate && (
-                                  <span className="text-[10px] text-emerald-600 font-mono">
+                                  <span className="text-xs text-emerald-600 font-mono">
                                     {answerDate}
                                   </span>
                                 )}
@@ -4557,10 +5008,10 @@
                   청송 농가에 실시간 주문이 전달되었으며, 카카오 알림톡으로 입금 계좌 및 배송 안내가 발송됩니다.
                 </p>
                 <div className="bg-slate-50 p-3 rounded-xl text-left text-xs space-y-1 mb-5 border border-slate-200">
-                  <p><span className="text-slate-400">받는 분:</span> <b>{parsedData?.receiver_name}</b></p>
-                  <p><span className="text-slate-400">주소:</span> {parsedData?.refined_road_address}</p>
-                  <p><span className="text-slate-400">상품:</span> {parsedData?.product_name} ({parsedData?.order_quantity}박스)</p>
-                  <p><span className="text-slate-400">결제금액:</span> <b className="text-harvest-600">{Number(parsedData?.total_amount || 0).toLocaleString()}원</b></p>
+                  <p><span className="text-slate-600">받는 분:</span> <b>{parsedData?.receiver_name}</b></p>
+                  <p><span className="text-slate-600">주소:</span> {parsedData?.refined_road_address}</p>
+                  <p><span className="text-slate-600">상품:</span> {parsedData?.product_name} ({parsedData?.order_quantity}박스)</p>
+                  <p><span className="text-slate-600">결제금액:</span> <b className="text-harvest-600">{Number(parsedData?.total_amount || 0).toLocaleString()}원</b></p>
                 </div>
                 <button
                   type="button"
@@ -4582,7 +5033,7 @@
                     <span className="text-xl">🔍</span>
                     <div>
                       <h3 className="text-sm font-black text-slate-900">행안부 표준 도로명주소 검색</h3>
-                      <p className="text-[10px] text-slate-400">도로명, 건물번호 또는 읍/면/동/지번으로 검색하세요</p>
+                      <p className="text-xs text-slate-600">도로명, 건물번호 또는 읍/면/동/지번으로 검색하세요</p>
                     </div>
                   </div>
                   <button
@@ -4626,13 +5077,13 @@
                       {addressSearchPerformed ? (
                         <div className="space-y-1">
                           <p className="font-bold text-slate-700 text-sm">검색 결과가 없습니다.</p>
-                          <p className="text-slate-400 text-xs">도로명, 건물명, 지번을 다시 확인해주세요.</p>
+                          <p className="text-slate-600 text-xs">도로명, 건물명, 지번을 다시 확인해주세요.</p>
                         </div>
                       ) : (
                         <div className="bg-slate-50 border border-dashed border-slate-200 rounded-2xl p-6 text-slate-500 space-y-1.5">
                           <span className="text-2xl block mb-1">💡</span>
                           <p className="font-bold text-slate-700 text-xs">도로명(예: 송암로 523, 테헤란로 152) 또는 건물명, 읍/면/동/지번을 입력한 후 [검색]을 눌러주세요.</p>
-                          <p className="text-[11px] text-slate-400">행안부 표준 도로명주소 마스터 체계로 정확한 주소와 우편번호가 자동 입력됩니다.</p>
+                          <p className="text-xs text-slate-600">행안부 표준 도로명주소 마스터 체계로 정확한 주소와 우편번호가 자동 입력됩니다.</p>
                         </div>
                       )}
                     </div>
@@ -4644,20 +5095,20 @@
                         className="p-3 bg-slate-50 hover:bg-farm-50 hover:border-farm-300 border border-slate-200 rounded-xl cursor-pointer transition-all text-xs space-y-1"
                       >
                         <div className="flex items-center justify-between">
-                          <span className="font-mono font-bold text-farm-700 bg-farm-100 px-2 py-0.5 rounded text-[10px]">
+                          <span className="font-mono font-bold text-farm-700 bg-farm-100 px-2 py-0.5 rounded text-xs">
                             [{addr.zonecode}]
                           </span>
-                          <span className="text-[10px] text-slate-400 font-bold">선택 ➔</span>
+                          <span className="text-xs text-slate-600 font-bold">선택 ➔</span>
                         </div>
                         <p className="font-extrabold text-slate-900">
-                          <span className="text-[10px] bg-slate-200 text-slate-700 px-1 py-0.2 rounded mr-1">도로명</span>
+                          <span className="text-xs bg-slate-200 text-slate-700 px-1 py-0.2 rounded mr-1">도로명</span>
                           {addr.roadAddress}
                           {addr.buildingName && !addr.roadAddress.includes(addr.buildingName) && (
                             <span className="text-emerald-700 ml-1 font-bold">({addr.buildingName})</span>
                           )}
                         </p>
-                        <p className="text-slate-500 text-[11px]">
-                          <span className="text-[10px] bg-slate-100 text-slate-500 px-1 py-0.2 rounded mr-1">지번</span>
+                        <p className="text-slate-500 text-xs">
+                          <span className="text-xs bg-slate-100 text-slate-500 px-1 py-0.2 rounded mr-1">지번</span>
                           {addr.jibunAddress}
                         </p>
                       </div>
@@ -4735,10 +5186,12 @@
     }
   </script>
   <script>
-    // 전역 휴대전화 번호 실시간 자동 하이픈 및 최대 13자 제한 포매팅 (동적 렌더링 입력창 완벽 지원)
+    // 전역 휴대전화 번호 실시간 자동 하이픈 및 최대 13자 제한 포매팅 (React 제어 입력과 충돌 방지)
     document.addEventListener('input', function(e) {
       var target = e.target;
       if (!target || target.tagName !== 'INPUT') return;
+      // React 앱(#order-root) 내부 제어 입력창은 onChange에서 포매팅하므로 캡처 단계 직접 덮어쓰기 제외
+      if ((target.closest && target.closest('#order-root')) || Object.keys(target).some(function(k) { return k.indexOf('__reactProps') === 0; })) return;
       var type = target.getAttribute('type') || '';
       var id = target.id || '';
       var name = target.name || '';

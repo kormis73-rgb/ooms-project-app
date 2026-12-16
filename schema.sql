@@ -109,3 +109,54 @@ CREATE INDEX IF NOT EXISTS idx_orders_payment_status ON orders(payment_status);
 CREATE INDEX IF NOT EXISTS idx_orders_delivery_status ON orders(delivery_status);
 CREATE INDEX IF NOT EXISTS idx_orders_created_at ON orders(created_at);
 CREATE INDEX IF NOT EXISTS idx_farm_stories_farm_id ON farm_stories(farm_id);
+
+-- ======================================================================
+-- 8. 주문 링크 추적 테이블 (order_links) 및 orders.ref_code 연계
+-- ======================================================================
+CREATE TABLE IF NOT EXISTS order_links (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    farm_code TEXT NOT NULL,
+    ref_code TEXT UNIQUE NOT NULL,
+    channel TEXT NOT NULL DEFAULT 'DIRECT',
+    target_url TEXT NOT NULL,
+    order_count INTEGER NOT NULL DEFAULT 0,
+    total_amount BIGINT NOT NULL DEFAULT 0,
+    first_ordered_at TIMESTAMPTZ,
+    last_ordered_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 기존 orders 테이블에 ref_code 컬럼 추가 (이미 존재하면 건너뜀)
+ALTER TABLE orders
+    ADD COLUMN IF NOT EXISTS ref_code TEXT;
+
+-- 인덱스 설정
+CREATE INDEX IF NOT EXISTS idx_order_links_farm_code ON order_links(farm_code);
+CREATE INDEX IF NOT EXISTS idx_order_links_ref_code ON order_links(ref_code);
+CREATE INDEX IF NOT EXISTS idx_order_links_channel ON order_links(channel);
+CREATE INDEX IF NOT EXISTS idx_order_links_created_at ON order_links(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_ref_code ON orders(ref_code);
+
+-- Supabase RLS 활성화 및 기본 정책 (anon / authenticated 허용)
+ALTER TABLE order_links ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "order_links_select_all" ON order_links;
+CREATE POLICY "order_links_select_all"
+    ON order_links FOR SELECT
+    USING (true);
+
+DROP POLICY IF EXISTS "order_links_insert_all" ON order_links;
+CREATE POLICY "order_links_insert_all"
+    ON order_links FOR INSERT
+    WITH CHECK (true);
+
+DROP POLICY IF EXISTS "order_links_update_all" ON order_links;
+CREATE POLICY "order_links_update_all"
+    ON order_links FOR UPDATE
+    USING (true)
+    WITH CHECK (true);
+
+DROP POLICY IF EXISTS "order_links_delete_all" ON order_links;
+CREATE POLICY "order_links_delete_all"
+    ON order_links FOR DELETE
+    USING (true);
